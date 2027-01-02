@@ -399,7 +399,8 @@ internal sealed class TerrainEdit
     private HashSet<(int Column, int Row)> WalkedTiles()
     {
         var (tiles, bends) = (new HashSet<(int Column, int Row)>(), new HashSet<(int Column, int Row)>());
-        var cliffs = _step.ChangesCliffs || _step.Ground != null;
+        var cliffs = Differing((was, now) => (was.CliffLevel, was.CliffTexture, was.IsRamp)
+            != (now.CliffLevel, now.CliffTexture, now.IsRamp)).Any();
         var columns = _state.Ground?.Columns ?? 1;
         foreach (var index in Walked())
         {

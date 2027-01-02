@@ -94,6 +94,31 @@ public sealed class SmallCompositeMapTests : IDisposable
         Assert.Contains((21, 20), used.Remade);
     }
 
+    [Fact]
+    public void Painting_an_unlisted_tile_leaves_cells_two_tiles_away()
+    {
+        var path = Path.Combine(_folder, "Unlisted.w3x");
+        File.WriteAllBytes(path, BlankMap.Bytes(lua: false));
+        var map = new OpenMap(MapStore.Open(path), PartsOf);
+        var state = map.Part<TerrainPart>().State;
+        var ground = state.NeedGround();
+        var kept = (20 * Pathing.CellsAcross * ground.CellsAcross) + (21 * Pathing.CellsAcross);
+        ground.Cells![kept] = 0x48;
+
+        TerrainEdit? used = null;
+        TerrainEdit.Make(state, edit =>
+        {
+            used = edit;
+            var tile = edit.TileOf("Oaby");
+            edit.Corner((20 * ground.Columns) + 20).Texture = tile;
+        });
+
+        Assert.Contains((20, 20), used!.Remade);
+        Assert.DoesNotContain((18, 20), used.Remade);
+        Assert.DoesNotContain((21, 20), used.Remade);
+        Assert.Equal((byte)0x48, state.NeedGround().Cells![kept]);
+    }
+
     // Each corner's own, in the steps and the range that a file has: from -16, by 1/512.
     private static float HeightOf(int column, int row) => (column / 8f) + (row / 512f);
 
@@ -160,7 +185,10 @@ public sealed class SmallCompositeMapTests : IDisposable
 
         public IReadOnlyList<MetaRow>? Table(string path) => path switch
         {
-            "TerrainArt/Terrain.slk" => [.. Tilesets.Tiles(Tileset.LordaeronSummer).Select(tile => new MetaRow(tile, new Dictionary<string, string> { ["comment"] = tile }))],
+            "TerrainArt/Terrain.slk" => [
+                .. Tilesets.Tiles(Tileset.LordaeronSummer).Select(tile => new MetaRow(tile, new Dictionary<string, string> { ["comment"] = tile })),
+                new MetaRow("Oaby", new Dictionary<string, string> { ["comment"] = "Oaby", ["walkable"] = "0", ["buildable"] = "0" }),
+            ],
             "TerrainArt/CliffTypes.slk" => [new MetaRow("CLdi", new Dictionary<string, string> { ["groundTile"] = "Ldrt" }), new MetaRow("CLgr", new Dictionary<string, string> { ["groundTile"] = "Lgrs" })],
             _ => null,
         };
