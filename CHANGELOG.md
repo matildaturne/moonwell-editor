@@ -6,16 +6,32 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 
 ### Added
 
+- **Filters** for the contents of the Terrain Editor and the Object Editor, behind the button beside the search box. Both
+  have standard, changed and custom objects, and the race, type, class and category. On the map there are also the kind, the owner, random and missing
+  types, and what you have hidden.
+- **Folders** in the contents of the Terrain Editor show what stands on the map in the folders of the Object Editor. The button for it is over the
+  list, and the editor remembers it.
+- **Expand all and Collapse all** for the contents of the Terrain Editor, the Object Editor and the files.
 - **Texture quality**, in Preferences: Medium and Low take much less of the graphics card's memory, for cards with 1 to 4 GB. High is as before.
 - The status bar says when there is a **new version** of the editor, with a link to its page. GitHub is asked once a day at most, and told
   nothing about you, your computer or your maps. Nothing is downloaded. "Check GitHub for new versions" in Preferences turns it off.
 
 ### Changed
 
+- **All kinds of object are in one list** in the Object Editor: units, items, abilities and the rest, each with its folders under it. A search goes
+  through all of them. The buttons for the kinds are now under the search box, and a click leaves only that kind in the list. A second click brings
+  all back, and `Ctrl` and a click picks several.
+- The contents of the Terrain Editor, the Object Editor and the files look and work alike. In all three `Left` and `Right` close and open what
+  the keys are at, `Left` also closes the folder around it, and the menu key opens the menu.
 - Save Map As works also after another program has changed the map: the new map is as the map is open here, with your edits, and has none of
   the other program's changes but those in imported files. Reload was the only way before, and lost the edits. A campaign and its maps still
   have only that.
 - A key that you gave a command yourself runs that one, also when another command has the same key by default.
+- **Back and Forward** lead to more:
+  - to Sounds, Music and Imported in the Sound Editor, and to a script that you have closed, which opens again,
+  - from an object that you went to from Map Settings back to the settings, where you were in them,
+  - to triggers, AIs, files and sounds scrolled as you left them. Only objects, scripts and the map were before,
+  - with the Back and Forward keys that some keyboards have.
 
 ### Fixed
 
@@ -41,6 +57,14 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - A graphics card that is too weak for a map even in Classic no longer has it load again and again. After the third time the editor says so, and
   lets you try again.
 - When WebView2 is missing or too old, the editor says so and where to get it, in place of an error that says nothing.
+- Back and Forward:
+  - Back no longer skips the page you came from after a look at Campaign with no campaign open, or after you went from the campaign to a map that
+    was open already. It also works after you close the map or the campaign that you were in.
+  - Back goes to the right object after an undo has taken a new one away, and folders that you rename are still found.
+  - Each jump on the map is a step of its own, also one to the same place after you have moved away, and each view comes back as you left it.
+  - Arrow keys in a list no longer fill the history with all that they pass: only what you stop at counts.
+  - An object, trigger or AI that is made after you have gone to another page is no step on that page.
+  - An attack group of an AI that was deleted is skipped.
 
 ## 0.5.0 (2027-01-02)
 

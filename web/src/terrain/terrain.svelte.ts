@@ -8,7 +8,8 @@ import {
   readGameFile,
   type ThingKind,
 } from "../bridge/index.ts";
-import { inTurn, type Place, type Shell, sayWhy, t } from "../controls/index.ts";
+import { inTurn, type Shell, sayWhy, t } from "../controls/index.ts";
+import type { ObjectLists } from "../lists/index.ts";
 import { allLayers, type Layers, MapView, type Mark, type View } from "../mapView/index.ts";
 import { settings } from "../settings/index.ts";
 import { Folding } from "../values/index.ts";
@@ -36,6 +37,7 @@ import { MarkActions } from "./markActions.ts";
 import { Mouse } from "./mouse.svelte.ts";
 import { Offers } from "./offers.svelte.ts";
 import { Picks } from "./picks.ts";
+import { isSameView, MapPlaces } from "./places.svelte.ts";
 import { Room } from "./room.ts";
 import { Sight, usualSpeed } from "./sight.svelte.ts";
 import { type TableKind, Tables } from "./tables.svelte.ts";
@@ -50,7 +52,6 @@ export type Note = { text: string; warn: boolean; action?: { name: string; run()
 export type TerrainDialog = "findReplace" | "heights";
 
 const none: never[] = [];
-const viewValues = ["x", "y", "z", "distance", "yaw", "pitch", "roll"] as const;
 /** What of a camera the view through it goes by. */
 const lookValues = ["x", "y", "z", "distance", "rotation", "angleOfAttack", "roll"] as const;
 /** The layer that the regions and the cameras are in. */
@@ -75,12 +76,14 @@ export class TerrainEditor implements Kit {
   readonly marks: MarkActions;
   readonly sight = new Sight();
   /** What the map has to pick from. */
-  readonly contents = new MapContents(this);
+  readonly contents: MapContents;
   /** Whether the user asked for the filter of the contents, until it has the cursor. */
   asksFilter = $state(false);
   readonly tables = new Tables(this);
   readonly picks = new Picks(this);
   readonly gameMinimap: GameMinimap;
+  /** Where the user has been on the map, for back and forward. */
+  readonly mapPlaces: MapPlaces;
   /** The map's lights. */
   readonly light: LightTool;
   /** The pictures of the types that have no icon. */
@@ -109,15 +112,14 @@ export class TerrainEditor implements Kit {
   readonly #marksHand: MarksHand;
   /** The camera that the view last looked through, and what the view was then; null before that. */
   #through = $state.raw<{ camera: CameraMark; view: View } | null>(null);
-  /** The place on the map that the user is at, and the number of that map. */
-  #at: { map: number | undefined; place: Place } | null = null;
   /** The map that what is chosen is of. */
   #map: MapInfo | null = null;
   /** Where the corners are by which the piece of the ground chosen goes. */
   #corners: Corners | null = null;
 
-  constructor(shell: Shell) {
+  constructor(shell: Shell, lists: ObjectLists) {
     this.#shell = shell;
+    this.contents = new MapContents(this, lists);
     this.view = new MapView({
       read: readGameFile,
       moved: () => {
@@ -145,6 +147,7 @@ export class TerrainEditor implements Kit {
         shell.say(t("terrain.flySpeed", { percent: Math.round((speed / usualSpeed) * 100) }));
       },
     });
+    this.mapPlaces = new MapPlaces(shell, this.view);
     // A map most often opens as the program starts, and the core has yet to read it.
     this.view.prepare(settings.graphicsMode);
     this.drawn = new DrawnMap(
@@ -441,55 +444,18 @@ export class TerrainEditor implements Kit {
     return this.choosesThings && chosen.numbers.length > 0;
   }
 
-  /**
-   * Where the view is, as a place to go back to: it is as the user left it then, however they moved it there. They come to another
-   * when it jumps to something, and when they fly, or go over the minimap, they stay at the same one.
-   */
-  readonly placeNow = (): Place => {
-    const map = this.#shell.map?.id;
-    if (!this.#at || this.#at.map !== map)
-      this.#at = { map, place: this.#placeOf("", t("terrain.page")) };
-    return this.#at.place;
-  };
-
-  /** How often the user has gone back to a place of the map by now. */
-  returns = 0;
-
-  #placeOf(key: string, name: string): Place {
-    let back = () => {};
-    return {
-      key: `terrain:${key}`,
-      name: () => name,
-      note: "",
-      leave: () => {
-        back = this.view.remember();
-      },
-      show: () => {
-        this.returns++;
-        back();
-      },
-    };
-  }
-
-  /** Comes to another place, as the view is about to jump there. */
-  #jump(key: string, name: string): void {
-    const place = this.#placeOf(key, name);
-    this.#shell.visit(place);
-    this.#at = { map: this.#shell.map?.id, place };
-  }
-
   /** Moves the view so far from the map that all of it shows. */
   readonly lookAtAll = (): void => {
-    this.#jump("all", t("terrain.wholeMap"));
-    this.view.frameMap();
+    this.mapPlaces.jump("all", t("terrain.wholeMap"), () => this.view.frameMap());
   };
 
   /** Has the view show what the camera chosen sees, between the bars of the game's cinematics. */
   readonly lookThrough = (): void => {
     const { camera } = this.chosen;
     if (!camera) return;
-    this.#jump(`through ${camera.number}`, camera.name);
-    this.view.look(viewThrough(camera), camera.z);
+    this.mapPlaces.jump(`through ${camera.number}`, camera.name, () =>
+      this.view.look(viewThrough(camera), camera.z),
+    );
     this.#through = { camera, view: this.view.camera };
   };
 
@@ -503,7 +469,7 @@ export class TerrainEditor implements Kit {
     return (
       now !== undefined &&
       lookValues.every((value) => camera[value] === now[value]) &&
-      viewValues.every((value) => view[value] === this.view.camera[value])
+      isSameView(view, this.view.camera)
     );
   });
 
@@ -533,8 +499,8 @@ export class TerrainEditor implements Kit {
           ? areaRect(scene, area)
           : under && around([under]);
     if (!rect) return;
-    this.#jump(Object.values(rect).join(" "), this.named?.text ?? t("terrain.page"));
-    this.view.frame(rect);
+    const name = this.named?.text ?? t("terrain.page");
+    this.mapPlaces.jump(Object.values(rect).join(" "), name, () => this.view.frame(rect));
   };
 
   /** Keeps the view in step with the map, while the component that calls it shows. */

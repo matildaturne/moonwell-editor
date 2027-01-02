@@ -118,6 +118,7 @@ function move(line: FunctionView, by: number): boolean {
   bind:this={element}
   class="group/lines h-full overflow-auto bg-panel px-4 pt-3 pb-[55vh] text-soft outline-none"
   data-lines
+  data-scrolls="item {id}"
   role="group"
   aria-label={t("triggers.lines")}
   tabindex="0"

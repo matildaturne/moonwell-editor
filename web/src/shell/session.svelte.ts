@@ -56,12 +56,8 @@ export type Question =
 
 /** What the shell does as another map comes. */
 type Hooks = {
-  /** The user is about to be shown another one of the two that are open, or another map. */
-  leaves?: () => void;
-  /** Another map is open, or the open one was saved as another: to the user that is the same one still. */
-  opened?: (another: boolean) => void;
-  /** The map, or the campaign, was closed. */
-  closed?: (of: Opened) => void;
+  /** Another map is open, or the open one was saved as another. */
+  opened?: () => void;
   /** The map is to be saved, which waits for this. */
   beforeSave?: () => Promise<unknown>;
 };
@@ -179,7 +175,6 @@ export class Session {
     if (this.busy) return false;
     const doc = this.#docs[of];
     if (!doc || of === this.#front) {
-      this.#hooks.leaves?.();
       this.at = of;
       return true;
     }
@@ -220,7 +215,6 @@ export class Session {
           return true;
         },
       );
-      this.#hooks.closed?.(at);
     } catch (error) {
       this.#fail(error);
     }
@@ -275,7 +269,7 @@ export class Session {
         (discard) => this.#messages.open({ path, discard }),
         { discards, another: true },
       );
-      if (done) this.#hooks.opened?.(true);
+      if (done) this.#hooks.opened?.();
     } catch (error) {
       this.#fail(error);
     }
@@ -513,7 +507,7 @@ export class Session {
       });
       if (!done) return true;
       this.#warn(note);
-      this.#hooks.opened?.(false);
+      this.#hooks.opened?.();
       this.#say(t("notice.savedAs", { path: this.map?.info.path ?? "" }));
       return true;
     } catch (error) {
@@ -604,7 +598,6 @@ export class Session {
   ): Promise<boolean> {
     // For the map that is open still: what is typed, and the edits that wait for others.
     for (sendTyped(); allMade(); sendTyped()) await this.#editsLeft();
-    this.#hooks.leaves?.();
     this.opening = true;
     let taken = false;
     try {

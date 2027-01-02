@@ -12,7 +12,7 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `controls`     | Dialogs, menus, boxes, the page's texts, how a subject plugs into the shell | The bridge's types                                                         |
 | `bridge`       | The connection to the core, and a function for each message                 | Controls                                                                   |
 | `settings`     | The user's settings, hotkeys and themes, as the files in `.moonwell` say    | Controls, bridge                                                           |
-| `lists`        | Every object's name, icon and folder, by kind, and a panel to pick one      | Controls, bridge, settings                                                 |
+| `lists`        | Every object's name, icon, folder and filters, by kind, and a panel to pick | Controls, bridge, settings                                                 |
 | `mapView`      | Draws the map and what stands on it                                         | Bridge                                                                     |
 | `modelPreview` | One of the game's models, turning                                           | Controls, bridge, settings, map view                                       |
 | `values`       | The rows and boxes of values, for the fields and the inspectors             | Controls, bridge, lists                                                    |
@@ -48,6 +48,16 @@ The modules of the pages are laid out alike, as far as each has these parts:
 What two pages need is in `controls`: the question whether to go on (`Confirm`), the box for a path where the core has no window
 to ask in (`PathDialog`), the menu of a right click (`PopMenu`), the box of a new name (`RenameInput`) and of a filter
 (`FilterBox`), and what a refusal says in the status bar (`sayWhy`, `tried`).
+
+The lines of a tree in the contents are `Tree`, which the terrain's, the objects' and the files' are made of: how a line looks, its arrow,
+the keys, the menu and where the keys go on from once a line is gone. The page gives it the lines that show, in their order and each with
+its depth, and a snippet for what is in one. What it is to pick a line, what can be dragged and what is renamed stays the page's. `TreeBar`
+stands over it, with the filters and what opens or closes all lines. A list can be filtered by more than a text with `Filters`: the page counts
+what there is of each choice, and asks for each line whether it `passes`. `QuickFilters` is one group of them as a row of icons under the bar,
+such as the kinds of object.
+
+The object editor's tree has every kind (mdlsvensson, 2027-01-02): a line for each, with its objects under it, or the objects alone while one
+kind is picked. The kinds are a filter and nothing else, so the object that shows stays when they change.
 
 ## Values
 
@@ -117,13 +127,22 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   script, and goes to one (`UsedByTriggers.svelte` shows them). `Shell.importer` brings the user's files into the map, or puts
   one in the place of another, while the page stays: what there is to ask shows over it (`Subject.dialogs`). A subject that can
   do it says so in its `Subject`; the types stand with the controls, so neither imports the other.
-- **A place** is something the user looks at, such as an object. The subject hands it to `Shell.visit`, and back and forward go
-  there again. What is to be as the user left it, such as how far it was scrolled, the place keeps itself (`leave`). A kind of
-  object with none picked in it is a place too. One that can go says whether it is `there`, and is passed when it is not.
-- **Every page counts for back and forward** (mdlsvensson, 2026-12-28), so the shell visits the one the user goes to: what it shows
-  then (`Page.place`), or the page itself where that is nothing in particular. The first place on such a page takes over from it.
-  On the terrain a place is a view of the map, which comes back as it was left. A jump, such as to what is chosen, comes to another.
-  To fly or to use the minimap does not, as to scroll does not elsewhere.
+- **A place** is something the user looks at, such as an object. A page only says which one it shows now (`Page.place`), and how to show it
+  again. The shell follows that, and each other place is a step for back and forward (mdlsvensson, 2027-01-02). So a page tells nobody that
+  the user went somewhere, and it makes no difference whether a click, an undo or another page took them there. What a page that does not show
+  comes to is no step. Three things follow for a page:
+  - What it says goes by its state alone, and its key is the same for the same place, whatever that is called by now.
+  - `show` has the page say at once that it is there, also when what it shows comes later.
+  - A place that can go says whether it is `there`, and is passed when it is not. A script that was closed is there still, and opens again.
+- **What is a step** the history works out (`shell/history.svelte.ts`), the same for all pages. A page that shows nothing in particular is the
+  place itself, until it shows one. Left out is what the user only came through on the way to something (`EditorShell.#reach`), and what an
+  arrow key only passed: they stop where they stay for a second. Where a map or a campaign would be is a place too, while none is open.
+- **How far something was scrolled** comes back with the place, when it has `data-scrolls` with what it shows, such as `item 12`
+  (`shell/scrolls.ts`). `LongList` has `scrolls` for that.
+- **Something that the settings led to**, such as an object, goes back to them: they open again on the same part.
+- **On the terrain a place is a view of the map** (`terrain/places.svelte.ts`), which comes back as it was left. A jump, such as to what is
+  chosen, comes to another. To fly, to use the minimap and to choose something do not, as to scroll does not elsewhere (mdlsvensson,
+  2027-01-02).
 - **What the user opened, closed or scrolled on a page** is kept in its editor, where it is to stay: the page's own parts go as soon as
   another page shows or their area is folded.
 - **A page's icon in the top bar is World Editor's for that editor, drawn anew** (`editorIcons`), in the colour of the button's
@@ -134,7 +153,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   as a number in the status bar until a save has nothing to warn of. A map that is saved to be left stays open then, or
   nobody would read it. A message (`say`) is gone after a moment, so nothing that the user has to act on goes there.
 - **The keys of a list or a tree** are the same on every page, as each asks `goByKey` which row a key goes to: Home and End to the
-  first and the last. `foldByKey` says whether one opens or closes a row.
+  first and the last. `foldByKey` says whether one opens or closes a row. In a `Tree`, Left closes the one around a row that has nothing
+  to close itself.
 - **A key with Alt or Ctrl** is no key of a list or a tree: Alt and Left go back. Bits UI's radio groups, toolbars and tabs take the
   arrows whatever is held, so those have `passOn`.
 - **What takes every key it gets**, such as an editor of code, has `data-leaves-keys` around it. The window keeps the keys of the
@@ -188,7 +208,7 @@ its place:
 1. A preference that is set once: the settings.
 2. It has to be finished or cancelled first: a dialog, opened from a menu.
 3. It acts on the whole map or the whole program: a menu.
-4. It says which things the page is about, such as the kind of object or where sound files come from: the toolbar, first at the left.
+4. It says which things the page is about, such as where sound files come from: the toolbar, first at the left.
 5. It chooses the tool, or makes something new: the toolbar, after that.
 6. It changes only how these show, or filters them: the toolbar, right.
 7. It says what the next click makes: the shelf.
@@ -199,6 +219,8 @@ its place:
 
 - **A control is in one area.** Menus, keys, the palette and a right click are other ways to it, and a right click is never the
   only one.
+- **What narrows the contents stands over them** (`TreeBar`, `QuickFilters`), as the kinds of object do (mdlsvensson, 2027-01-02), and not on
+  the toolbar, which is the stage's.
 - **What is done to what is selected** stands at the top of the inspector (`InspectorHead`). A page without an inspector has it on the
   thing itself.
 - **A toolbar's texts go before its buttons do.** A page leaves them out by the width that the toolbar has (`@container`), and a button

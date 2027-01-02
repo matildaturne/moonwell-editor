@@ -240,6 +240,11 @@ export class FieldPanel {
 
   // How far they are scrolled.
 
+  /** The object whose fields show, in one word; "" for none. */
+  get shownKey(): string {
+    return this.object ? objectKey(this.object) : "";
+  }
+
   /** For the list, as it scrolls: it goes with the page. */
   readonly keepScroll = (): void => {
     const { list, object } = this;

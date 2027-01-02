@@ -11,7 +11,6 @@ import { answered, FakeCore, idOf, mapAt, refused } from "../bridge/testing.ts";
 import {
   type MapBeside,
   type OpenMap,
-  type Place,
   type Shell,
   typedText,
   type View,
@@ -147,10 +146,8 @@ export class FakeTriggers {
       say: (text, { warn = false } = {}) => void this.said.push({ text, warn }),
       keyOf: (command) => ({ rename: "F2", deleteObject: "Delete" })[command] ?? "",
       hasKey: ({ key, shiftKey }) => shiftKey && key === "A",
-      visit: (_place: Place) => {},
       show: (page) => void this.shown.push(page),
       showSettings: () => {},
-      shows: () => true,
       unfold: () => {},
       showObject: null,
       showSound: null,

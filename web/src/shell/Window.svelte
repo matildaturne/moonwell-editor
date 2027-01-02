@@ -83,6 +83,7 @@ const isLeft = ({ id }: Command, left: string[]): boolean =>
 
 /** What takes every key, such as a terminal, sees only those that are not the window's. */
 function onkeydowncapture(event: KeyboardEvent): void {
+  shell.acts(event);
   if (event.key === "Enter" && !event.isComposing) lastTyped.entered();
   const left = leftKeys(event.target);
   if (left === null || dialogOpen()) return;
@@ -136,6 +137,7 @@ function onmouseup(event: MouseEvent): void {
   onbeforeinputcapture={lastTyped.types}
   oninputcapture={lastTyped.typed}
   onpointerdowncapture={(event) => {
+    shell.acts();
     pressed = event.target;
     lastTyped.pressed(event);
   }}

@@ -1,18 +1,20 @@
 <script lang="ts">
-/** The contents of the object editor: the tree of the kind picked in the toolbar. */
+/** The contents of the object editor: the tree of all kinds of object. */
 import { Menu, type MenuPlace, t } from "../controls/index.ts";
+import type { Asked } from "./actions.svelte.ts";
 import type { ObjectEditor } from "./editor.svelte.ts";
-import Tree from "./Tree.svelte";
+import ObjectTree from "./ObjectTree.svelte";
 
 let { editor }: { editor: ObjectEditor } = $props();
 
-const { actions, lists } = $derived(editor);
+const { actions, kinds, lists } = $derived(editor);
+const trees = $derived(kinds.map((kind) => ({ kind, entries: lists.shown(kind) })));
 
-let menu = $state.raw<{ id: string; at: MenuPlace } | null>(null);
+let menu = $state.raw<(Asked & { at: MenuPlace }) | null>(null);
 
-function openMenu(id: string, at: MenuPlace): void {
-  editor.open(editor.kind, id);
-  menu = { id, at };
+function openMenu({ kind, id }: Asked, at: MenuPlace): void {
+  editor.open(kind, id);
+  menu = { kind, id, at };
 }
 
 const enter = () => {
@@ -26,28 +28,28 @@ const enter = () => {
   onpointerdown={enter}
   onfocusin={enter}
 >
-  <div class="min-h-0 flex-1">
-    <Tree
-      kind={editor.kind}
-      entries={lists.shown(editor.kind)}
-      problem={lists.problem(editor.kind)}
-      selected={editor.id}
-      active={editor.zone === "tree"}
-      renaming={actions.renaming}
-      bind:filter={editor.filter}
-      bind:toggled={editor.toggled}
-      onpick={(id) => editor.open(editor.kind, id)}
-      onmenu={openMenu}
-      onrename={(id, name) => actions.renamed(editor.kind, id, name)}
-    />
-  </div>
+  <ObjectTree
+    {trees}
+    problem={kinds.map((kind) => lists.problem(kind)).find(Boolean) ?? ""}
+    selected={editor.at}
+    active={editor.zone === "tree"}
+    renaming={actions.renaming}
+    bind:filter={editor.filter}
+    bind:asksFilter={editor.asksFilter}
+    filters={editor.filters}
+    bind:toggled={editor.toggled}
+    onpick={({ kind, id }) => editor.open(kind, id)}
+    onmenu={openMenu}
+    onrename={({ kind, id }, name) => actions.renamed(kind, id, name)}
+    onfold={editor.foldTree}
+  />
 </aside>
 
 {#if menu}
   {#key menu}
     <Menu
       label={t("objects.menu")}
-      items={actions.menuOf(editor.kind, menu.id)}
+      items={actions.menuOf(menu.kind, menu.id)}
       at={menu.at}
       onclose={() => (menu = null)}
     />

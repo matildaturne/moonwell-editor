@@ -90,15 +90,16 @@ it("are walked through with back and forward, each as it was", async () => {
   await pickFromMenu("Open in Script Editor");
   flushSync();
   shell.show("showTerrain");
+  flushSync();
   expect(names(shell.history.behind)).toEqual([
     ...["Spell", "Spell", "Start", "Map Script", "Terrain Editor", "Map Script"],
   ]);
   for (const page of ["showScripts", "showTriggers", "showTriggers", "showTriggers"]) {
     shell.walk(-1);
-    expect(shell.shows(page)).toBe(true);
+    expect(shell.current?.page.id).toBe(page);
   }
   shell.walk(-1);
-  expect(shell.shows("showTerrain")).toBe(true);
+  expect(shell.current?.page.id).toBe("showTerrain");
   expect(shell.history.ahead).toHaveLength(5);
 });
 
@@ -164,7 +165,7 @@ describe("the script editor", () => {
     await fireEvent.click(await screen.findByRole("button", { name: "Open in Script Editor" }));
     // It has the caret on this page only.
     await waitFor(() => expect(code.attached.at(-1)).toBe(true));
-    expect(page.shell.shows("showScripts")).toBe(true);
+    expect(page.shell.current?.page.id).toBe("showScripts");
     await aMoment();
     return page;
   }

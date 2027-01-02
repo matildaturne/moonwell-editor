@@ -48,6 +48,7 @@ const none = $derived.by(() => {
   <div
     class="min-h-0 flex-1 overflow-auto pb-16"
     style:--names="{names}px"
+    data-scrolls="fields {panel.shownKey}"
     bind:this={panel.list}
     onscroll={panel.keepScroll}
   >

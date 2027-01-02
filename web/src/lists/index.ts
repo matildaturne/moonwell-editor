@@ -1,3 +1,10 @@
+export {
+  choicesOf,
+  filterGroups,
+  type ObjectChoices,
+  objectFilters,
+  passesFilters,
+} from "./filters.ts";
 export { kindLooks } from "./kinds.ts";
 export { default as ListingLine } from "./ListingLine.svelte";
 export { iconAddress, iconPath, kindsOf, ObjectLists } from "./lists.svelte.ts";

@@ -54,6 +54,7 @@ describe("the map's sounds", () => {
     await fileRow("tone.wav");
     expect(values().queryByRole("textbox", { name: "Cutoff" })).toBeNull();
     expect(visited.map(({ key, name }) => [key, name()])).toEqual([
+      ["sounds:sounds", "Sounds"],
       ["sounds:1", "Horn"],
       ["sounds:2", "Bell"],
     ]);
@@ -190,8 +191,29 @@ describe("the map's sounds", () => {
     await command("deleteObject").run();
     await waitFor(() => expect(screen.queryByRole("option", { name: "Bell" })).toBeNull());
     await fireEvent.click(await sound("Horn"));
-    expect(visited.map(({ name }) => name())).toEqual(["Bell", "Horn"]);
-    expect(visited.map(({ there }) => there?.())).toEqual([false, true]);
+    expect(visited.map(({ name }) => name())).toEqual(["Sounds", "Bell", "Horn"]);
+    expect(visited.slice(1).map(({ there }) => there?.())).toEqual([false, true]);
+  });
+
+  it("give way to the files of the stage as a place, once the user goes to others of those", async () => {
+    const { visited } = showSounds([horn, bell]);
+    const source = (name: string) => screen.getByRole("button", { name });
+    await fireEvent.click(source("Music"));
+    await fileRow(/War\.ogg/);
+    await fireEvent.click(await sound("Horn"));
+    // What is let go, chosen beside it or on the stage is no other place, and neither is the list that shows already.
+    await fireEvent.click(await sound("Bell"), { ctrlKey: true });
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await fireEvent.click(source("Imported"));
+    await fireEvent.click(source("Sounds"));
+    expect(visited.map(({ name }) => name())).toEqual(["Sounds", "Music", "Horn", "Sounds"]);
+    visited[1]?.show();
+    flushSync();
+    expect(source("Music").getAttribute("aria-pressed")).toBe("true");
+    visited[2]?.show();
+    flushSync();
+    expect(chosen(contents())).toEqual(["Horn"]);
+    expect(source("Sounds").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("are gone to from another page, also when the filter does not find them", async () => {
@@ -201,7 +223,7 @@ describe("the map's sounds", () => {
     await showSound(2);
     await sound("Bell");
     expect(chosen(contents())).toEqual(["Bell"]);
-    expect(visited.map(({ name }) => name())).toEqual(["Bell"]);
+    expect(visited.map(({ name }) => name())).toEqual(["Sounds", "Bell"]);
     await showSound(9);
     expect(chosen(contents())).toEqual(["Bell"]);
   });
@@ -242,7 +264,7 @@ describe("the map's sounds", () => {
     await fireEvent.input(filter, { target: { value: "horn" } });
 
     // Going back to Bell clears the filter and shows Bell again.
-    visited[0]?.show();
+    visited[1]?.show();
     flushSync();
     expect(filter.value).toBe("");
     expect(chosen(contents())).toEqual(["Bell"]);
@@ -273,7 +295,7 @@ describe("the map's sounds", () => {
 
     // Type Volume without pressing Enter, then go back to Bell.
     await fireEvent.input(number("Volume"), { target: { value: "50" } });
-    visited[0]?.show();
+    visited[1]?.show();
     flushSync();
     await waitFor(() => expect(asked("set")).toEqual([{ numbers: [1], volume: 50 }]));
   });
@@ -383,14 +405,14 @@ describe("deleting", () => {
   it("leaves them alone when the map is read again meanwhile, which counts them anew", async () => {
     const { asked, command, open, visited } = showSounds([horn, bell]);
     await fireEvent.click(await sound("Horn"));
-    expect(visited[0]?.there?.()).toBe(true);
+    expect(visited[1]?.there?.()).toBe(true);
     const deleting = command("deleteObject").run();
     open("A", true);
     flushSync();
     await deleting;
     expect(asked("remove")).toEqual([]);
     expect(chosen(contents())).toEqual([]);
-    expect(visited[0]?.there?.()).toBe(false);
+    expect(visited[1]?.there?.()).toBe(false);
   });
 
   it("asks nothing for one that nothing uses, and says how to get it back", async () => {

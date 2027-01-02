@@ -3,7 +3,6 @@
  * The stage of the trigger editor: what is selected in the contents, over the whole of it (mdlsvensson, 2026-12-28). A trigger has
  * its lines there, a category what is in it.
  */
-import { untrack } from "svelte";
 import { PopMenu, t } from "../controls/index.ts";
 import CategoryItems from "./CategoryItems.svelte";
 import ChangeVariable from "./ChangeVariable.svelte";
@@ -21,11 +20,6 @@ const { here, item, tree, catalog, opened, variable } = $derived(editor);
 const shown = $derived(item?.kind === "category" ? item : editor.itemOf(opened?.id ?? -1));
 
 let stage: HTMLElement | undefined = $state();
-
-// Nobody went to what shows once the item selected has gone, and it is a place all the same.
-$effect(() => {
-  if (editor.hasFallenBack) untrack(() => editor.visit());
-});
 </script>
 
 {#if editor.problem}

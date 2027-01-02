@@ -44,9 +44,9 @@ export type Subject = {
   /** For the subject whose page shows the map: that map, for another page to have beside its own work. */
   mapBeside?: (beside: MapBeside) => View;
   /** For the subject whose page shows the objects: goes to one of them. */
-  showObject?: (kind: Kind, id: string) => void;
+  showObject?: (kind: Kind, id: string) => unknown;
   /** For the subject whose page shows the sounds: goes to one of them, by its number. */
-  showSound?: (number: number) => void;
+  showSound?: (number: number) => unknown;
   /** For the subject that has the triggers. */
   usedBy?: UsedBy;
   /** For the subject that has the map's files: brings some in for the others. */
@@ -179,8 +179,8 @@ export type Page = {
   inCampaign?: string;
   icon: Icon;
   /**
-   * What it shows now, as a place to go back to. Null while that is nothing in particular: the page itself is the place then, as one
-   * without this always is.
+   * What it shows now, as a place to go back to, by its state alone: the shell follows it, and has every other one for a step. Null while
+   * that is nothing in particular: the page itself is the place then, as one without this always is.
    */
   place?: () => Place | null;
   /** The work itself: the map, an object's fields, a trigger's lines, the code. */
@@ -292,14 +292,10 @@ export type Shell = {
   keyOf(command: string): string;
   /** Whether a key press runs a command now, for what takes the other keys as something typed. */
   hasKey(press: KeyboardEvent): boolean;
-  /** The user is at another place on the page that shows now. Back and forward go to it. The pages themselves the shell visits. */
-  visit(place: Place): void;
   /** Shows a page, by its id. */
   show(page: string): void;
   /** Opens the window of the settings on a tab, by its id, or goes to that there; closes it for null. */
   showSettings(tab: string | null): void;
-  /** Whether a page shows, by its id. */
-  shows(page: string): boolean;
   /** Brings back an area of the page that the user has folded away, as they ask for something in it. */
   unfold(area: AreaName): void;
   /** The map, to show beside the page's own work. Null when no page has one. */
@@ -316,18 +312,16 @@ export type Shell = {
 
 /** Something the user has looked at, such as an object, for back and forward. */
 export type Place = {
-  /** The same for the same place, and for no other. */
-  key: string;
+  /** The same for the same place, and for no other. It can change with what the place is, such as a folder that got another path. */
+  readonly key: string;
   /** What to call it now. */
   name: () => string;
   /** What stands small beside its name, such as its id. */
   note: string;
   /** Whether it is there still, when it can go: back and forward pass one that has gone. */
   there?: () => boolean;
-  /** Goes there again. */
-  show: () => unknown;
-  /** The user leaves it: what is to be as it was when they come back, such as how far it was scrolled, is kept here. */
-  leave?: () => void;
+  /** Goes there again. The page says at once then that it is there. How far it was scrolled is the shell's to know (`data-scrolls`). */
+  show: () => void;
 };
 
 export type Notice = {

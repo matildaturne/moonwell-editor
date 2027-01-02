@@ -23,7 +23,7 @@ import {
 import { settings } from "../settings/index.ts";
 import { Folding } from "../values/index.ts";
 import { plainOf } from "./files.ts";
-import { Here } from "./here.svelte.ts";
+import { Here, sourceNames } from "./here.svelte.ts";
 import { Playing } from "./playing.svelte.ts";
 import { SoundFiles } from "./soundFiles.svelte.ts";
 
@@ -143,7 +143,7 @@ export class SoundEditor {
     const chosen = this.sounds.map((sound) => sound.number);
     this.#choose(clicked(list, chosen, last, number, held));
     if (!held?.shiftKey || last === null || !list.includes(last)) here.last = number;
-    if (here.numbers.length === 1) this.#visit(here.numbers[0] ?? number);
+    if (here.numbers.length === 1) here.at = here.numbers[0] ?? number;
   };
 
   /** Goes to one of the map's sounds, for another page. */
@@ -153,16 +153,19 @@ export class SoundEditor {
     const { moment } = here;
     await this.#list.caughtUp({});
     if (map?.info !== this.#shell.map?.info || moment !== here.moment) return;
-    const sound = this.all?.find((each) => each.number === number);
-    if (!sound) return;
-    if (!this.found.includes(sound)) {
+    if (this.all?.some((sound) => sound.number === number)) this.#show(number);
+  };
+
+  /** Chooses a sound, also when the filter does not find it. */
+  #show(number: number): void {
+    const { here } = this;
+    if (!this.found.some((sound) => sound.number === number)) {
       sendTyped();
       here.filter = "";
     }
     this.#choose([number]);
-    here.last = number;
-    this.#visit(number);
-  };
+    here.last = here.at = number;
+  }
 
   #choose(numbers: number[]): void {
     // What is typed is for the sounds that are chosen still.
@@ -174,15 +177,14 @@ export class SoundEditor {
     if (first) this.files.reveal(first);
   }
 
-  #visit(number: number): void {
-    // The user may have gone to another page, whose place this is not.
-    if (this.#shell.shows("showSounds")) this.#shell.visit(this.#placeOf(number));
-  }
-
-  /** The sound that is chosen, as a place to go back to; null for none or several. */
+  /** The sound or the files that the user went to last, as a place to go back to; null once that sound is gone. */
   readonly placeNow = (): Place | null => {
-    const [sound, ...more] = this.sounds;
-    return sound && more.length === 0 ? this.#placeOf(sound.number) : null;
+    const { at } = this.here;
+    if (typeof at === "number") {
+      return this.all?.some(({ number }) => number === at) ? this.#placeOf(at) : null;
+    }
+    const show = () => this.files.showSource(at);
+    return { key: `sounds:${at}`, name: () => sourceNames[at], note: "", show };
   };
 
   #placeOf(number: number): Place {
@@ -198,14 +200,7 @@ export class SoundEditor {
       note: "",
       // Read again, or saved as another one, the map has other numbers.
       there: () => this.#shell.map?.info === map && (this.all === null || now() !== undefined),
-      show: () => {
-        if (!this.found.some((sound) => sound.number === number)) {
-          sendTyped();
-          this.here.filter = "";
-        }
-        this.#choose([number]);
-        this.here.last = number;
-      },
+      show: () => this.#show(number),
     };
   }
 
@@ -244,7 +239,7 @@ export class SoundEditor {
     here.filter = "";
     this.#choose(numbers);
     here.last = numbers.at(-1) ?? null;
-    if (numbers.length === 1) this.#visit(numbers[0] ?? 0);
+    if (numbers.length === 1) here.at = numbers[0] ?? 0;
   };
 
   // Files of the user's.

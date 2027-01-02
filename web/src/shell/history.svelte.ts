@@ -1,33 +1,63 @@
 import type { Opened, PageSubject, Place } from "../controls/index.ts";
+import type { Scrolls } from "./scrolls.ts";
 
-/**
- * How long a visit stands. A `bare` one is of a page that shows nothing that is a place yet: the first place on that page takes over
- * from it. A `passing` one is of a page that the user only comes through on the way to something: the next place does.
- */
-type Standing = "bare" | "passing";
+/** Where the user is: a place, and the subject whose page shows it. */
+export type Spot = {
+  place: Place;
+  /** Undefined where nothing is open. */
+  subject: PageSubject | undefined;
+  /** Whether it is on the map or on the campaign, and the number of that one (`OpenMap.id`); undefined while none is open there. */
+  of: Opened;
+  map: number | undefined;
+  /** Whether the page shows nothing in particular, and is the place itself. */
+  bare: boolean;
+  /** Whether the user is still on the way to something, and only comes through here. */
+  passing: boolean;
+};
 
-/** A place the user has been to, and the subject whose page showed it. */
-type Visited = { place: Place; subject: PageSubject | undefined; standing?: Standing };
-/** The same, with whether it was on the map or on the campaign, and what it was called when the user left it. */
-export type Visit = Visited & { of: Opened; said: string };
+/** What is kept of a place for when the user comes back. */
+type Kept = {
+  scrolls: Scrolls;
+  /** What the window of the settings showed when the user went on from there to something else; null when they did not. */
+  settings: { tab: string; part: string } | null;
+};
+
+/** A place the user has been to. */
+export type Visit = Spot & {
+  /** What it was called when they were there last. */
+  said: string;
+  /** When they came to it with a key that goes through a list, such as an arrow; null when they did otherwise. */
+  stepped: number | null;
+  readonly kept: Kept;
+};
 /** A visit, and how many steps it is from here: `move` goes there by them. */
 export type Step = { visit: Visit; by: number };
 
 const most = 100;
+/** For how many milliseconds a key that goes on through a list leaves out what the last one came to. */
+const brief = 1000;
 
-/** Whether two visits are of the same place: the keys are each subject's own. */
-const isSame = (one: Visit | undefined, other: Visit): boolean =>
-  one?.place.key === other.place.key && one.subject === other.subject && one.of === other.of;
+/** Whether the same page shows two places. */
+const isOnPage = (one: Spot, other: Spot): boolean =>
+  one.subject === other.subject && one.of === other.of && one.map === other.map;
+
+/** Whether two are the same place: the keys are each subject's own. */
+const isSame = (one: Spot, other: Spot): boolean =>
+  one.place.key === other.place.key && isOnPage(one, other);
 
 /**
- * The places the user has been to, for back and forward, as a browser keeps them. A place on the map can say nothing of itself while
- * the user is at the campaign that is open beside it, and the other way round.
+ * The places the user has been to, for back and forward, as a browser keeps them. It is told where the user is whenever that changes
+ * (`see`), and works out by itself which of that is a step. A place on the map can say nothing of itself while the user is at the campaign
+ * that is open beside it, and the other way round.
  */
 export class History {
   readonly #opened: () => Opened;
+  readonly #numberOf: (of: Opened) => number | undefined;
   #visits = $state.raw<Visit[]>([]);
   // Which of them the user is at.
   #at = $state(-1);
+  // What shows instead of the place that the user went back to, when that is another one.
+  #instead: Spot | null = null;
 
   /** The visits before this one, the nearest first. */
   readonly behind: Step[] = $derived(
@@ -41,9 +71,21 @@ export class History {
     this.#there(this.#visits.slice(this.#at + 1)).map((visit, index) => ({ visit, by: index + 1 })),
   );
 
-  /** @param opened Whether the user is at the map or at the campaign. */
-  constructor(opened: () => Opened = () => "map") {
+  /**
+   * @param opened Whether the user is at the map or at the campaign.
+   * @param numberOf The number of the one that is open; undefined for none.
+   */
+  constructor(
+    opened: () => Opened = () => "map",
+    numberOf: (of: Opened) => number | undefined = () => undefined,
+  ) {
     this.#opened = opened;
+    this.#numberOf = numberOf;
+  }
+
+  /** The visit that the user is at; undefined before the first. */
+  get here(): Visit | undefined {
+    return this.#visits[this.#at];
   }
 
   /** What to call a place that the user has been to. */
@@ -53,53 +95,84 @@ export class History {
 
   /** Those whose place is there still. When one between two visits of a place has gone, those two are one. */
   #there(visits: Visit[]): Visit[] {
-    let last = this.#visits[this.#at];
+    let last = this.here;
     return visits.filter((visit) => {
-      if (isSame(last, visit)) return false;
+      if (last && isSame(last, visit)) return false;
       if (visit.of === this.#opened() && visit.place.there?.() === false) return false;
       last = visit;
       return true;
     });
   }
 
-  /** Whether the user is at a page that showed nothing that is a place, when they came to it. */
-  get isBare(): boolean {
-    return this.#visits[this.#at]?.standing === "bare";
-  }
-
-  /** Has the place that the user is at keep what it wants to, before the other one of the two that are open shows. */
-  leave(): void {
-    const here = this.#visits[this.#at];
-    // It was told already when they have come from there.
-    if (here?.of !== this.#opened()) return;
-    here.place.leave?.();
-    this.#visits = this.#visits.with(this.#at, { ...here, said: here.place.name() });
-  }
-
-  /** The user is at a place now. What lay ahead is gone. */
-  visit(visited: Visited): void {
-    const visit = { ...visited, of: this.#opened(), said: "" };
-    this.leave();
-    const here = this.#visits[this.#at];
-    if (here && !here.standing && isSame(here, visit)) {
-      // The one from before can have gone, as when the map was saved as another one since.
-      this.#visits = this.#visits.with(this.#at, visit);
+  /**
+   * The user is at a place now, whatever took them there. Another one than before is a step, and what lay ahead is gone. It takes over from
+   * the one before when that was only the page, or on the way there.
+   * @param steps Whether it was a key that goes through a list. Then what such a key came to just before is left out.
+   */
+  see(spot: Spot, steps = false): void {
+    this.#dropClosed();
+    const { here } = this;
+    if (here && (isSame(here, spot) || (spot.bare && isOnPage(here, spot)))) {
+      this.#instead = null;
+      this.#renew(spot);
       return;
     }
-    const gives =
-      here?.standing === "passing" ||
-      (here?.standing === "bare" && here.subject === visit.subject && here.of === visit.of);
-    this.#visits = [...this.#visits.slice(0, gives ? this.#at : this.#at + 1), visit].slice(-most);
-    this.#at = this.#visits.length - 1;
+    if (this.#instead && isSame(this.#instead, spot)) return;
+    this.#instead = null;
+    const now = Date.now();
+    const isFirst = here?.bare === true && isOnPage(here, spot);
+    const isBrief = steps && here?.stepped != null && now - here.stepped < brief;
+    const gives = here !== undefined && (here.passing || isFirst || isBrief);
+    const before = this.#visits.slice(0, gives ? this.#at : this.#at + 1);
+    const last = before.at(-1);
+    this.#at = before.length - 1;
+    if (gives && last && isSame(last, spot)) {
+      this.#visits = before;
+      this.#renew(spot);
+      return;
+    }
+    const visit: Visit = {
+      ...spot,
+      said: spot.place.name(),
+      stepped: steps ? now : null,
+      kept: { scrolls: {}, settings: null },
+    };
+    // The page may only have had nothing to show yet, which leaves what lies ahead.
+    const ahead = isFirst && !here.passing ? this.#visits.slice(before.length + 1) : [];
+    const all = [...before, visit, ...ahead];
+    const over = Math.max(0, all.length - most);
+    this.#visits = all.slice(over);
+    this.#at = before.length - over;
   }
 
-  /** The page that the user is at shows a place by now, which takes over from the page. What lies ahead stays. */
-  settle(place: Place): void {
-    const here = this.#visits[this.#at];
-    if (here) {
-      const { of, said, subject } = here;
-      this.#visits = this.#visits.with(this.#at, { place, subject, of, said });
-    }
+  /** What shows once the user has gone back or forward (`goTo`). That is no step, also when it is another place than they went to. */
+  settle(spot: Spot): void {
+    const { here } = this;
+    if (!here) return;
+    const isIt = isSame(here, spot) || (isOnPage(here, spot) && (here.bare || spot.bare));
+    this.#instead = isIt ? null : spot;
+    if (isIt) this.#renew(spot);
+  }
+
+  /** The place that the user is at says something else of itself, or has come in the place of its page. */
+  #renew(spot: Spot): void {
+    const { here } = this;
+    if (!here) return;
+    const place = spot.bare ? here.place : spot.place;
+    const said = place.name();
+    const bare = here.bare && spot.bare;
+    const passing = here.passing && spot.passing;
+    const isNew =
+      place !== here.place || said !== here.said || bare !== here.bare || passing !== here.passing;
+    if (isNew) this.#visits = this.#visits.with(this.#at, { ...here, place, said, bare, passing });
+  }
+
+  /** Drops the places on what is not open any more: another map or campaign is, or none. */
+  #dropClosed(): void {
+    const isOpen = ({ map, of }: Visit) => map === this.#numberOf(of);
+    if (this.#visits.every(isOpen)) return;
+    this.#at = this.#visits.slice(0, this.#at + 1).filter(isOpen).length - 1;
+    this.#visits = this.#visits.filter(isOpen);
   }
 
   /** The place a number of steps forward, or back when it is below 0. Undefined when there is none. */
@@ -110,9 +183,7 @@ export class History {
   /** Goes to one of the places. */
   goTo(visit: Visit): void {
     const at = this.#visits.indexOf(visit);
-    if (at < 0) return;
-    this.leave();
-    this.#at = at;
+    if (at >= 0) this.#at = at;
   }
 
   /** Goes a number of steps forward or back. Undefined when there is no such place. */
@@ -120,12 +191,5 @@ export class History {
     const visit = this.find(by);
     if (visit) this.goTo(visit);
     return visit;
-  }
-
-  /** Drops the places on the map, or those on the campaign: another one is open, or none. */
-  forget(of: Opened): void {
-    const stays = (visit: Visit) => visit.of !== of;
-    this.#at = this.#visits.slice(0, this.#at + 1).filter(stays).length - 1;
-    this.#visits = this.#visits.filter(stays);
   }
 }

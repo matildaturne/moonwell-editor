@@ -231,7 +231,6 @@ export class AiEditor {
     here.group = group;
     here.finds = "";
     this.lines.select([]);
-    if (ai !== null) this.#shell.visit(this.#placeOf(section, group, ai));
   }
 
   /** The script or the part of an AI that shows, as a place to go back to; null while there is neither. */
@@ -239,19 +238,28 @@ export class AiEditor {
     const { entry, here, scripts, section } = this;
     if (scripts.shown !== null) return scripts.placeOf(scripts.shown);
     if (!entry) return null;
-    const group = section === "groups" ? here.group : null;
-    return this.#placeOf(section, group, here.numbers.of(entry.id));
+    const ai = here.numbers.of(entry.id);
+    // One that was deleted leaves the list of them. Until the AI is there nobody knows.
+    const isThere = here.group !== null && this.#groupOf(ai, here.group) !== undefined;
+    const group = section === "groups" && isThere ? here.group : null;
+    return this.#placeOf(section, group, ai);
   };
 
+  /** A group of an AI, whichever shows; null while the page does not have that AI, and undefined when it has none by that number. */
+  #groupOf(ai: number, group: number): AiGroupView | null | undefined {
+    const entry = this.entryOf(ai);
+    // While the list is an older one, the AI may have another path since.
+    const view = entry && this.#entries.now({}) ? this.#views.get({ id: entry.id }) : null;
+    return view === null ? null : view.groups.find(({ id }) => id === group);
+  }
+
   #placeOf(section: Section, group: number | null, ai: number): Place {
-    let opened: string | undefined;
-    // The groups of the AI that shows are all that the page knows: of another one it is the name from before.
+    const now = () => (group === null ? undefined : this.#groupOf(ai, group));
+    let opened = now()?.name;
     const nameOfGroup = () => {
-      const shows = this.shown === this.entryOf(ai);
-      if (this.ai && shows) opened = this.ai.groups.find(({ id }) => id === group)?.name;
+      opened = now()?.name ?? opened;
       return opened;
     };
-    nameOfGroup();
     return {
       key: `ai:${ai}:${section}:${group ?? ""}`,
       name: () => {
@@ -260,7 +268,9 @@ export class AiEditor {
         return `${name} · ${nameOfGroup() ?? sectionNames[section]}`;
       },
       note: "",
-      there: () => this.entries === null || this.entryOf(ai) !== null,
+      there: () =>
+        this.entries === null ||
+        (this.entryOf(ai) !== null && (group === null || now() !== undefined)),
       show: () => this.#show(section, group, ai),
     };
   }

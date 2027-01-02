@@ -159,6 +159,7 @@ function menuByKey(event: MouseEvent & { currentTarget: HTMLElement }): void {
     items={lines}
     keyOf={({ key, kind }) => `${kind} ${key}`}
     {rowHeight}
+    scrolls="technology {kind}"
     class="min-h-0 flex-1 [scrollbar-gutter:stable]"
     onsideways={(left) => {
       if (headings) headings.scrollLeft = left;

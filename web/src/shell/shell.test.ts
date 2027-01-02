@@ -1,23 +1,19 @@
 // @vitest-environment jsdom
 import { flushSync } from "svelte";
-import { SvelteSet } from "svelte/reactivity";
+import { SvelteMap } from "svelte/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type GameDataState, inSystemDialog } from "../bridge/index.ts";
 import { answered, type FakeCore, mapAt, refused } from "../bridge/testing.ts";
-import {
-  type Command,
-  type PageSubject,
-  type Place,
-  type Subject,
-  typing,
-} from "../controls/index.ts";
+import { type Command, type Subject, typing } from "../controls/index.ts";
 import { hotkeyIds, settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
+import type { Step } from "./history.svelte.ts";
 import { EditorShell } from "./shell.svelte.ts";
 import {
   type Answers,
   aCore,
   aSubject,
+  aSubjectOfPlaces,
   askedOf,
   changed,
   command,
@@ -288,7 +284,7 @@ describe("the commands", () => {
     const stop = typing(() => typed.push(shell.page?.name));
     void shell.command("showObjects").run();
     shell.show("showObjects");
-    expect([shell.shows("showObjects"), shell.shows("showTerrain")]).toEqual([true, false]);
+    expect(shell.current?.page.id).toBe("showObjects");
     shell.show("showTerrain");
     stop();
     expect(typed).toEqual(["Terrain Editor", "Object Editor"]);
@@ -452,99 +448,163 @@ describe("a page", () => {
 
 describe("back and forward", () => {
   let shell: EditorShell;
-  const place = (key: string): Place => ({ key, name: () => key, note: key, show: vi.fn() });
-  const [first, second] = [place("a"), place("b")];
+  let terrain: ReturnType<typeof aSubjectOfPlaces>;
+  let objects: ReturnType<typeof aSubjectOfPlaces>;
+
+  const names = (steps: Step[]) => steps.map(({ visit }) => shell.history.nameOf(visit));
+  const behind = () => names(shell.history.behind);
+  const ahead = () => names(shell.history.ahead);
+  const show = (page: string) => {
+    shell.show(page);
+    flushSync();
+  };
+  const walk = (by: number) => {
+    shell.walk(by);
+    flushSync();
+  };
 
   beforeEach(async () => {
+    terrain = aSubjectOfPlaces("showTerrain", "Terrain Editor");
+    objects = aSubjectOfPlaces("showObjects", "Object Editor");
+    shell = new EditorShell(() => [
+      terrain.subject,
+      objects.subject,
+      aSubject("showScripts", "Script Editor"),
+    ]);
+    await shell.start();
+    await shell.session.open("A");
+    terrain.pick("a");
+    show("showObjects");
+    objects.pick("b");
+  });
+
+  it("show a place again on the page it was seen on", () => {
+    void shell.command("back").run();
+    expect([shell.page?.name, terrain.at]).toEqual(["Terrain Editor", "a"]);
+    expect(terrain.show).toHaveBeenCalledOnce();
+    expect(shell.command("back").ready?.()).toBe(false);
+
+    void shell.command("forward").run();
+    expect([shell.page?.name, objects.at]).toEqual(["Object Editor", "b"]);
+    expect(shell.command("forward").ready?.()).toBe(false);
+  });
+
+  it("go to the pages themselves, also where nothing on them is a place", () => {
+    show("showScripts");
+    show("showTerrain");
+    expect(behind()).toEqual(["Script Editor", "Unit b", "Unit a"]);
+    walk(-1);
+    expect(shell.page?.name).toBe("Script Editor");
+    walk(-1);
+    expect(shell.page?.name).toBe("Object Editor");
+    walk(2);
+    expect(shell.page?.name).toBe("Terrain Editor");
+    expect(ahead()).toEqual([]);
+  });
+
+  it("go to what a page showed as the user came to it by its button", () => {
+    terrain.pick("c");
+    show("showTerrain");
+    show("showObjects");
+    expect(behind()).toEqual(["Unit c", "Unit b", "Unit a"]);
+  });
+
+  it("follow what shows, whatever changed it, and pass what is gone", () => {
+    objects.pick("c");
+    // As an undo does: it is gone, and what it was made of shows.
+    objects.gone.add("c");
+    objects.pick("d");
+    expect(behind()).toEqual(["Unit b", "Unit a"]);
+    walk(-1);
+    expect(objects.at).toBe("b");
+  });
+
+  it("take nothing for a place that a page comes to after the user has left it", () => {
+    show("showTerrain");
+    objects.pick("c");
+    expect(behind()).toEqual(["Unit b", "Unit a"]);
+    walk(-1);
+    expect([shell.page?.name, objects.at]).toEqual(["Object Editor", "b"]);
+  });
+
+  it("leave out what a page showed when the user is sent there for something else", async () => {
+    show("showTerrain");
+    let found = () => {};
+    const finds = new Promise<void>((resolve) => {
+      found = resolve;
+    });
+    objects.subject.showObject = async (_, id) => {
+      await finds;
+      objects.pick(id);
+    };
+    shell.showObject?.("unit", "hfoo");
+    flushSync();
+    found();
+    await vi.waitFor(() => expect(objects.at).toBe("hfoo"));
+    show("showTerrain");
+    expect(behind()).toEqual(["Unit hfoo", "Unit a", "Unit b", "Unit a"]);
+  });
+
+  it("go from something that the settings led to back to where those were", async () => {
+    const part = new SvelteMap([["part", "abilities"]]);
+    const mapSettings = {
+      id: "mapSettings",
+      name: "Map Settings",
+      groups: [],
+      get shown() {
+        return part.get("part") ?? "";
+      },
+      show: (id: string) => void part.set("part", id),
+      view: aSubject("none", "None").page.stage,
+    };
+    shell = new EditorShell(() => [
+      terrain.subject,
+      objects.subject,
+      { settings: mapSettings, commands: [] },
+    ]);
+    await shell.start();
+    await shell.session.open("A");
+    objects.subject.showObject = (_, id) => objects.pick(id);
+
+    shell.showSettings("mapSettings");
+    shell.showObject?.("ability", "AHbz");
+    expect([shell.dialog, shell.page?.name]).toEqual([null, "Object Editor"]);
+    await vi.waitFor(() => expect(behind()).toEqual(["Unit a"]));
+    part.set("part", "techtree");
+    walk(-1);
+    expect([shell.page?.name, shell.dialog]).toEqual(["Terrain Editor", "settings"]);
+    expect([shell.settingsTab.id, part.get("part")]).toEqual(["mapSettings", "abilities"]);
+
+    // Once they are closed there, back has nothing to do with them.
+    shell.showSettings(null);
+    walk(1);
+    walk(-1);
+    expect(shell.dialog).toBeNull();
+  });
+
+  it("go to the page that showed first after the page was loaded again too", async () => {
+    answers["map.current"] = () => answered({ map, state: stateOf(3) });
     shell = new EditorShell(() => [
       aSubject("showTerrain", "Terrain Editor"),
       aSubject("showObjects", "Object Editor"),
     ]);
     await shell.start();
-    await shell.session.open("A");
-    shell.visit(first);
-    shell.show("showObjects");
-    shell.visit(second);
+    show("showObjects");
+    expect(behind()).toEqual(["Terrain Editor"]);
   });
 
-  const behind = () => shell.history.behind.map(({ visit }) => visit.place.name());
-
-  it("show a place again on the page it was seen on", () => {
-    void shell.command("back").run();
-    expect(first.show).toHaveBeenCalledOnce();
-    expect(shell.page?.name).toBe("Terrain Editor");
-    expect(shell.command("back").ready?.()).toBe(false);
-
-    void shell.command("forward").run();
-    expect(second.show).toHaveBeenCalledOnce();
-    expect(shell.page?.name).toBe("Object Editor");
-    expect(shell.command("forward").ready?.()).toBe(false);
-  });
-
-  it("go to the pages themselves, also where nothing on them is a place", () => {
-    shell.subjects.push(aSubject("showScripts", "Script Editor"));
-    shell.show("showScripts");
-    shell.show("showTerrain");
-    expect(behind()).toEqual(["Script Editor", "b", "a"]);
-    void shell.command("back").run();
-    expect(shell.page?.name).toBe("Script Editor");
-    void shell.command("back").run();
-    expect(second.show).toHaveBeenCalledOnce();
-    expect(shell.page?.name).toBe("Object Editor");
-    void shell.command("forward").run();
-    void shell.command("forward").run();
-    expect(shell.page?.name).toBe("Terrain Editor");
-    expect(shell.command("forward").ready?.()).toBe(false);
-  });
-
-  it("go to what a page showed as the user came to it by its button", () => {
-    const { page } = shell.subjects[0] as PageSubject;
-    page.place = () => place("c");
-    shell.show("showTerrain");
-    shell.show("showObjects");
-    expect(behind()).toEqual(["c", "b", "a"]);
-  });
-
-  it("go to what a page shows only once the core has answered", () => {
-    const there = new SvelteSet<string>();
-    const { page } = shell.subjects[0] as PageSubject;
-    page.place = () => (there.has("c") ? place("c") : null);
-    shell.show("showTerrain");
-    flushSync();
-    there.add("c");
-    flushSync();
-    shell.show("showObjects");
-    expect(behind()).toEqual(["c", "b", "a"]);
-  });
-
-  it("leave out what a page showed when the user is sent there for something else", () => {
-    const { page } = shell.subjects[1] as PageSubject;
-    page.place = () => place("before");
-    const showObject = vi.fn(() => shell.visit(place("asked for")));
-    Object.assign(shell.subjects[1] as Subject, { showObject });
-    shell.show("showTerrain");
-    shell.showObject?.("unit", "hfoo");
-    shell.show("showTerrain");
-    expect(behind()).toEqual(["asked for", "Terrain Editor", "b", "a"]);
-  });
-
-  it("go to the page that showed first after the page was loaded again too", async () => {
-    answers["map.current"] = () => answered({ map, state: stateOf(3) });
-    const again = new EditorShell(() => [
-      aSubject("showTerrain", "Terrain Editor"),
-      aSubject("showObjects", "Object Editor"),
-    ]);
-    await again.start();
-    again.show("showObjects");
-    expect(again.history.behind.map(({ visit }) => visit.place.key)).toEqual(["showTerrain"]);
-  });
-
-  it("start anew in another map, and stay when it is read again", async () => {
+  it("start anew in another map, and stay when it is read again or saved as another one", async () => {
     answers["map.reload"] = () => answered(map, changed(stateOf(9)));
     await shell.session.reloadAnyway();
-    expect(shell.command("back").ready?.()).toBe(true);
+    expect(behind()).toEqual(["Unit a"]);
+    answers["map.saveAs"] = () => answered({ map: mapAt("A 2"), note: "" }, changed(stateOf(9)));
+    await shell.session.saveAs();
+    flushSync();
+    expect(behind()).toEqual(["Unit a"]);
+    expect(shell.recent.maps ?? []).toEqual([]);
     await shell.session.open("B");
-    expect(shell.command("back").ready?.()).toBe(false);
+    flushSync();
+    expect(behind()).toEqual([]);
   });
 });
 
@@ -597,22 +657,6 @@ it("asks the core nothing of a window that is not there", async () => {
   await shell.start();
   expect(askedOf(core, "window.state")).toHaveLength(1);
   expect(shell.frame.state).toBeNull();
-});
-
-it("keeps the places visited when the map is saved as another one, but not when another is opened", async () => {
-  const shell = new EditorShell(() => [aSubject("showTerrain", "Terrain Editor")]);
-  await shell.start();
-  await shell.session.open("A");
-  const place = (key: string): Place => ({ key, name: () => key, note: key, show: vi.fn() });
-  shell.visit(place("a"));
-  shell.visit(place("b"));
-  expect(shell.history.behind).toHaveLength(1);
-  answers["map.saveAs"] = () => answered({ map: mapAt("A 2"), note: "" }, changed(stateOf(9)));
-  await shell.session.saveAs();
-  expect(shell.command("back").ready?.()).toBe(true);
-  expect(shell.recent.maps ?? []).toEqual([]);
-  await shell.session.open("B");
-  expect(shell.command("back").ready?.()).toBe(false);
 });
 
 it("has no command of a page while another map opens, in the menus and the palette too", async () => {

@@ -7,7 +7,7 @@ import ObjectsInspector from "./ObjectsInspector.svelte";
 import ObjectsStage from "./ObjectsStage.svelte";
 import ObjectsToolbar from "./ObjectsToolbar.svelte";
 
-/** The map's objects as a subject: each kind's tree, and the fields of the object picked in it. */
+/** The map's objects as a subject: the tree of all kinds, and the fields of the object picked in it. */
 export function objects(shell: Shell, lists: ObjectLists): PageSubject {
   const editor = new ObjectEditor(shell, lists);
   return {

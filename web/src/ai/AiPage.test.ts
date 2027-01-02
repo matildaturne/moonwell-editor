@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
+import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiView } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
-import { type Place, sendTyped } from "../controls/index.ts";
-import { showPage } from "../controls/testing.ts";
+import { sendTyped } from "../controls/index.ts";
+import { followPlaces, showPage } from "../controls/testing.ts";
 import { parameterOf } from "../functions/testing.ts";
 import { settings } from "../settings/index.ts";
 import { file, goldOf, inMap, showAi, viewOf } from "./testing.ts";
@@ -1124,12 +1125,11 @@ describe("an AI that gets another path", () => {
   async function showSecond() {
     const shown = showAi();
     const { ais, editor } = shown;
-    const places: Place[] = [];
-    ais.shell.visit = (place) => void places.push(place);
     ais.change(before, 1);
     await waitFor(() => expect(editor.entries?.[1]?.problem).toBeNull());
     editor.show("builds", null, before.entry.id);
     await waitFor(() => expect(editor.ai?.entry.id).toBe(before.entry.id));
+    const places = followPlaces(editor.placeNow);
     ais.answers.setPath = () => {
       ais.change(after, 1);
       return answered(after.entry.id);
@@ -1164,6 +1164,7 @@ describe("an AI that gets another path", () => {
     editor.show("general", null, file.id);
     await waitFor(() => expect(editor.entries).toHaveLength(3));
     editor.show("waves", null, before.entry.id);
+    flushSync();
     expect(places.map((place) => place.name())).toEqual([
       "Old · Building",
       "Rush · General",
@@ -1280,13 +1281,52 @@ it("shows the AI from before once an undo takes the one that was added to the ma
   expect(editor.entry?.id).toBe(file.id);
 });
 
+describe("a group as a place to go back to", () => {
+  /** The group of the first AI that is opened, and then one of the other AI. */
+  async function showGroups() {
+    const shown = showAi();
+    const { ais, editor } = shown;
+    ais.change({ ...viewOf({ ...inMap, problem: null }) }, 1);
+    const places = followPlaces(editor.placeNow);
+    await part("All Units 2");
+    const [group] = places.slice(-1);
+    await part("Old In the map");
+    await waitFor(() => expect(editor.ai?.entry.id).toBe(inMap.id));
+    return { ...shown, group };
+  }
+
+  it("is gone with the group, also while another AI shows", async () => {
+    const { ais, group } = await showGroups();
+    await waitFor(() => expect(group?.there?.()).toBe(true));
+    const { groups } = viewOf(file);
+    ais.change({ groups: groups.slice(1) });
+    await waitFor(() => expect(group?.there?.()).toBe(false));
+    ais.change({ groups });
+    await waitFor(() => expect(group?.there?.()).toBe(true));
+  });
+
+  it("gives way to the list of them when the open one is deleted", async () => {
+    const { ais, editor } = showAi();
+    await part("All Units 2");
+    const places = followPlaces(editor.placeNow);
+    ais.answers.remove = () => {
+      ais.change({ groups: viewOf(file).groups.slice(1) });
+      return answered();
+    };
+    await editor.removeGroup(editor.group?.id ?? -1);
+    expect(places.map((place) => [place.name(), place.there?.()])).toEqual([
+      ["Rush · All Units", false],
+      ["Rush · Attack Groups", true],
+    ]);
+  });
+});
+
 it("calls a group in the list of places by its name in its own AI", async () => {
   const { ais, editor } = showAi();
-  const places: Place[] = [];
-  ais.shell.visit = (place) => void places.push(place);
   const other = viewOf({ ...inMap, problem: null });
   ais.change({ ...other, groups: other.groups.map((group) => ({ ...group, name: "Rushers" })) }, 1);
   await part("All Units 2");
+  const places = followPlaces(editor.placeNow);
   await part("Old In the map");
   await waitFor(() => expect(editor.ai?.entry.id).toBe(inMap.id));
   expect(places[0]?.name()).toBe("Rush · All Units");

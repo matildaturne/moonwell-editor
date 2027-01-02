@@ -2,6 +2,7 @@
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { answered, refused } from "../bridge/testing.ts";
+import { followPlaces } from "../controls/testing.ts";
 import { nameOf, ScriptEditor } from "./editor.svelte.ts";
 import { SharedCode } from "./sharedCode.ts";
 import { FakeTriggers, itemOf, triggerOf } from "./testing.ts";
@@ -79,23 +80,22 @@ describe("the scripts opened", () => {
     expect(names()).toEqual(["Map Script"]);
   });
 
-  it("are places to go back to, for as long as they are open", async () => {
+  it("are places to go back to for as long as the map has them, which opens those that were closed", async () => {
+    const places = followPlaces(editor.placeNow);
     editor.open(2);
     await shows("First", "// First");
-    const visit = vi.spyOn(map.shell, "visit");
-    editor.open(3);
-    await shows("Second", "// Second");
-    editor.show(2);
     editor.open(4);
     await shows("Third", "// Third");
     editor.close(4);
-    const places = visit.mock.calls.map(([place]) => place);
-    expect(places.map((place) => place.key)).toEqual([
-      ...["scripts:3", "scripts:2", "scripts:4", "scripts:3"],
-    ]);
-    expect(places.map((place) => place.there?.())).toEqual([true, true, false, true]);
-    places[1]?.show();
     await shows("First", "// First");
+    expect(places.map(({ key }) => key)).toEqual(["scripts:2", "scripts:4", "scripts:2"]);
+    expect(places.map(({ there }) => there?.())).toEqual([true, true, true]);
+    places[1]?.show();
+    await shows("Third", "// Third");
+    expect(names()).toEqual(["Map Script", "First", "Third"]);
+    map.change({ items: items.filter(({ id }) => id !== 4) });
+    await shows("First", "// First");
+    expect(places[1]?.there?.()).toBe(false);
   });
 
   it("have the map's own before the user opens any, which is a place to go back to", async () => {

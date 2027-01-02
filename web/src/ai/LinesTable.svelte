@@ -128,6 +128,7 @@ function reveal(row: HTMLElement): void {
   role="listbox"
   aria-multiselectable="true"
   aria-label={title}
+  data-scrolls="ai {editor.spot}"
   tabindex="0"
   bind:this={box}
   {onkeydown}

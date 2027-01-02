@@ -3,7 +3,6 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/sv
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CardView } from "../bridge/index.ts";
 import { answered } from "../bridge/testing.ts";
-import type { Place } from "../controls/index.ts";
 import { sendTyped } from "../controls/index.ts";
 import { itemOf } from "../scripts/testing.ts";
 import {
@@ -100,9 +99,8 @@ describe("a trigger that is selected", () => {
   });
 
   it("is a place to go back to, as is a category", async () => {
-    const places: Place[] = [];
-    const { map } = await showThem();
-    map.shell.visit = (place) => places.push(place);
+    const { places } = await showThem();
+    places.length = 0;
     await fireEvent.click(await rowOf("Next"));
     await fireEvent.click(await rowOf("Setup"));
     expect(places.map((place) => place.name())).toEqual(["Next", "Setup"]);
@@ -132,8 +130,7 @@ describe("a trigger that is selected", () => {
 describe("a place that has gone", () => {
   /** The next trigger selected after its category, what deletes it, and the places visited, each with whether it is there. */
   async function showNext() {
-    const { map } = await showThem();
-    const visit = vi.spyOn(map.shell, "visit");
+    const { map, places } = await showThem();
     await fireEvent.click(await rowOf("Setup"));
     await fireEvent.click(await rowOf("Next"));
     await onStage("Next");
@@ -141,7 +138,7 @@ describe("a place that has gone", () => {
       map.change({ items });
       await waitFor(() => expect(screen.queryByRole("treeitem", { name: "Next" })).toBeNull());
     };
-    const visited = () => visit.mock.calls.map(([place]) => [place.name(), place.there?.()]);
+    const visited = () => places.map((place) => [place.name(), place.there?.()]);
     return { visited, deleted };
   }
 

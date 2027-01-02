@@ -72,7 +72,9 @@ export function shownKey(key: string): string {
   // Not at the last character, which can be the + key itself: `Ctrl++`.
   return key
     .split(/\+(?=.)/)
-    .map((part) => arrows[part] ?? part.replace(/^Numpad(?=\d$)/, "Num "))
+    .map(
+      (part) => arrows[part] ?? part.replace(/^Numpad(?=\d$)/, "Num ").replace(/^Browser/, "$& "),
+    )
     .join(" ");
 }
 
@@ -130,7 +132,7 @@ export const inPopup = (target: EventTarget | null) =>
 /**
  * Whether a key is for what has the focus, whatever command it stands for: Enter and Space for a button, Space for a check
  * box, the keys that move a slider, those that go to the ends of a list or a page on in it, and in a box or a popup every key that
- * is pressed without Ctrl or Alt, but for F1 to F12.
+ * is pressed without Ctrl or Alt, but for F1 to F12 and those of a keyboard for back and forward.
  */
 export function isOwn(target: EventTarget | null, key: string): boolean {
   if (["Enter", "Space"].includes(key) && isIn(target, "button, a, [role='option']")) return true;
@@ -139,6 +141,6 @@ export function isOwn(target: EventTarget | null, key: string): boolean {
   if (/^(Shift\+)?(Page|Home|End)/.test(key) && isIn(target, "[role='tree'], [role='listbox']")) {
     return true;
   }
-  const plain = !/^(Ctrl|Alt)\+|^(Shift\+)?F\d+$/.test(key);
+  const plain = !/^(Ctrl\+|Alt\+|Browser)|^(Shift\+)?F\d+$/.test(key);
   return plain && (typingIn(target) || inPopup(target));
 }

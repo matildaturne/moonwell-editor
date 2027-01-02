@@ -148,12 +148,10 @@ export class FakeSettings {
       say: (text, { warn = false } = {}) => void this.said.push({ text, warn }),
       keyOf: () => "",
       hasKey: () => false,
-      visit: () => {},
       show: () => {},
       showSettings: (tab) => {
         this.shows = tab !== null;
       },
-      shows: () => true,
       unfold: () => {},
       showObject: null,
       showSound: null,

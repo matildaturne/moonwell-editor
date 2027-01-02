@@ -18,7 +18,7 @@ import type {
 } from "../bridge/index.ts";
 import { answered } from "../bridge/testing.ts";
 import type { Command } from "../controls/index.ts";
-import { showPage } from "../controls/testing.ts";
+import { followPlaces, showPage } from "../controls/testing.ts";
 import { functionOf, parameterOf } from "../functions/testing.ts";
 import { ObjectLists } from "../lists/index.ts";
 import { ScriptEditor } from "../scripts/index.ts";
@@ -189,10 +189,11 @@ export async function showTriggers(answers: Answers = {}, tree: Partial<TriggerT
   const code = new FakeCode();
   const scripts = new ScriptEditor(map.shell, code);
   const subject = triggers(map.shell, new ObjectLists(map.shell), scripts);
+  const places = followPlaces(() => subject.page.place?.() ?? null);
   showPage(subject.page);
   await screen.findByRole("treeitem", { name: "Map Script" });
   const command = (id: string) => subject.commands.find((each) => each.id === id) as Command;
-  return { map, code, scripts, subject, command };
+  return { map, code, scripts, subject, places, command };
 }
 
 /** The heading of an item once the stage shows it. */

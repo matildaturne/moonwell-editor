@@ -77,10 +77,7 @@ export class Moving {
       path,
       name: now + name.slice(folder.length),
     }));
-    const { map } = this.#shell;
-    if ((await this.#move(moved, false)) && map?.id === this.#shell.map?.id) {
-      this.#table.followFolder(folder, now);
-    }
+    await this.#table.followFolder(folder, now, this.#move(moved, false));
   }
 
   /** @param follow Whether the page goes to where the files are now, if the user has not gone on meanwhile. */

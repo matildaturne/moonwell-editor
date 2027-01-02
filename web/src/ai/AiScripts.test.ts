@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answered, refused } from "../bridge/testing.ts";
-import type { Place } from "../controls/index.ts";
+import { followPlaces } from "../controls/testing.ts";
 import type { Script, ToCome } from "../scripts/index.ts";
 import { file, inMap, showAi, viewOf } from "./testing.ts";
 
@@ -111,9 +111,8 @@ describe("the scripts that are beside no AI", () => {
 
   it("are places to go back to while the map has them", async () => {
     const { ais, editor } = showScripts(true);
-    const places: Place[] = [];
-    ais.shell.visit = (place) => void places.push(place);
     await fireEvent.click(await row("u03_teal.ai Script"));
+    const places = followPlaces(editor.placeNow);
     await fireEvent.click(await row("Rush rush.wai"));
     expect(editor.scripts.shown).toBeNull();
     expect(places.map((place) => place.name())).toEqual(["u03_teal.ai", "Rush · General"]);

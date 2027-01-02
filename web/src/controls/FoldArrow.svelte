@@ -7,7 +7,7 @@ let { open, onclick }: { open: boolean | null; onclick: () => void } = $props();
 </script>
 
 {#if open === null}
-  <span class="w-[13px] shrink-0"></span>
+  <span class="w-3 shrink-0"></span>
 {:else}
   <button
     type="button"
@@ -20,6 +20,6 @@ let { open, onclick }: { open: boolean | null; onclick: () => void } = $props();
     }}
     ondblclick={(event) => event.stopPropagation()}
   >
-    {#if open}<icons.chevronDown size={13} />{:else}<icons.chevronRight size={13} />{/if}
+    {#if open}<icons.chevronDown size={12} />{:else}<icons.chevronRight size={12} />{/if}
   </button>
 {/if}

@@ -23,13 +23,20 @@ export { Draft } from "./draft.svelte.ts";
 export { drawingOf, editorIcons, kindIcons, mapIcons } from "./drawings.ts";
 export { default as Emptied } from "./Emptied.svelte";
 export { default as FilterBox } from "./FilterBox.svelte";
-export { default as FoldArrow } from "./FoldArrow.svelte";
+export {
+  type FilterGroup,
+  Filters,
+  inOrderOf,
+  sortedCounts,
+  tally,
+  whyEmpty,
+} from "./filters.svelte.ts";
 export { default as Heading } from "./Heading.svelte";
 export { default as IconButton } from "./IconButton.svelte";
 export { icons } from "./icons.ts";
 export { allMade, inTurn } from "./inTurn.ts";
 export { default as LongList } from "./LongList.svelte";
-export { foldByKey, goByKey } from "./listKeys.ts";
+export { foldByKey, goByKey, isListKey } from "./listKeys.ts";
 export { default as Menu, type MenuItem, type MenuPlace } from "./Menu.svelte";
 export { default as NumberBox } from "./NumberBox.svelte";
 export { default as NumberInput } from "./NumberInput.svelte";
@@ -42,6 +49,7 @@ export { default as Popover } from "./Popover.svelte";
 export { passOn } from "./passOn.ts";
 export { PerMap } from "./perMap.ts";
 export { playerColors, playerOf } from "./playerColors.ts";
+export { default as QuickFilters } from "./QuickFilters.svelte";
 export { default as RenameInput } from "./RenameInput.svelte";
 export { default as Row } from "./Row.svelte";
 export { default as Rows } from "./Rows.svelte";
@@ -86,6 +94,8 @@ export { default as TextRow } from "./TextRow.svelte";
 export { default as TilePicture } from "./TilePicture.svelte";
 export { default as Toolbar, type Tool } from "./Toolbar.svelte";
 export { default as ToolbarButton } from "./ToolbarButton.svelte";
+export { default as Tree, type TreeLine } from "./Tree.svelte";
+export { default as TreeBar } from "./TreeBar.svelte";
 export { sizeText, type TextKey, t, tCount, withoutColors } from "./text.ts";
 export { isTyping, sendTyped, typedText, typing } from "./typing.ts";
 export { default as UsedByTriggers } from "./UsedByTriggers.svelte";

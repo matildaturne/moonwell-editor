@@ -293,7 +293,6 @@ export class TriggerEditor {
     }
     here.selected = id;
     for (const category of this.#around(item)) here.toggled[category.id] = true;
-    this.visit();
   };
 
   /** Opens a script in the script editor, and selects anything else. */
@@ -304,19 +303,7 @@ export class TriggerEditor {
     else this.select(id);
   };
 
-  /** Whether what was selected has gone, and what it was in shows. */
-  get hasFallenBack(): boolean {
-    const { selected } = this.here;
-    return selected !== null && this.item !== null && this.item.id !== selected;
-  }
-
-  /** What the stage shows is a place to go back to. */
-  visit(): void {
-    const place = this.placeNow();
-    if (place) this.#shell.visit(place);
-  }
-
-  /** That place; null until the triggers are there. */
+  /** What the stage shows, as a place to go back to; null until the triggers are there. */
   readonly placeNow = (): Place | null => {
     const { item } = this;
     if (!item) return null;

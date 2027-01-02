@@ -129,7 +129,7 @@ describe("the campaign's button", () => {
     flushSync();
     await fireEvent.click(inSwitch("Campaign Editor"));
     await waitFor(() => expect(shell.map?.info.path).toBe(saga));
-    expect(shell.shows("showCampaign")).toBe(true);
+    expect(shell.current?.page.id).toBe("showCampaign");
     expect(shell.session.opened("map")?.info.path).toBe(one);
   });
 });
@@ -169,20 +169,71 @@ describe("a campaign beside a map", () => {
     flushSync();
     const pages = within(screen.getByRole("group", { name: "Pages of the campaign" }));
     await fireEvent.click(pages.getByRole("button", { name: "Object Editor" }));
-    expect([shell.opened, shell.shows("showObjects")]).toEqual(["campaign", true]);
+    expect([shell.opened, shell.current?.page.id]).toEqual(["campaign", "showObjects"]);
     expect(pressed()).toEqual(["Campaign Editor"]);
     shell.showNext(1);
-    expect(shell.shows("showCampaign")).toBe(true);
+    expect(shell.current?.page.id).toBe("showCampaign");
 
     await fireEvent.click(inSwitch("Object Editor"));
-    await waitFor(() => expect(shell.shows("showObjects")).toBe(true));
+    await waitFor(() => expect(shell.current?.page.id).toBe("showObjects"));
     expect(shell.opened).toBe("map");
     shell.walk(-1);
     await waitFor(() => expect(shell.history.ahead).toHaveLength(1));
-    expect([shell.opened, shell.shows("showCampaign")]).toEqual(["campaign", true]);
+    expect([shell.opened, shell.current?.page.id]).toEqual(["campaign", "showCampaign"]);
     shell.walk(1);
     await waitFor(() => expect(shell.opened).toBe("map"));
-    expect(shell.shows("showObjects")).toBe(true);
+    expect(shell.current?.page.id).toBe("showObjects");
+  });
+
+  it("is a place at each turn, whatever takes the user there", async () => {
+    const { shell } = await show();
+    const behind = () => shell.history.behind.map(({ visit }) => visit.of);
+    await shell.session.open(one);
+    await shell.session.open(saga);
+    flushSync();
+    expect(behind()).toEqual(["map"]);
+    // The one that is open comes to the front.
+    await shell.openMap(one);
+    flushSync();
+    expect(behind()).toEqual(["campaign", "map"]);
+    shell.walk(-1);
+    await waitFor(() => expect(shell.history.ahead).toHaveLength(1));
+    expect([shell.opened, behind()]).toEqual(["campaign", ["map"]]);
+    shell.walk(1);
+    await waitFor(() => expect(shell.opened).toBe("map"));
+  });
+
+  it("is where back leads once the map is closed", async () => {
+    const { shell } = await show();
+    await shell.session.open(saga);
+    await shell.session.open(one);
+    await shell.session.close();
+    flushSync();
+    expect(shell.map).toBeNull();
+    expect(shell.history.behind.map(({ visit }) => visit.of)).toEqual(["campaign"]);
+    shell.walk(-1);
+    // And forward to where a map is opened.
+    await waitFor(() =>
+      expect(shell.history.ahead.map(({ visit }) => visit.said)).toEqual(["Start"]),
+    );
+    expect(shell.map?.info.path).toBe(saga);
+  });
+
+  it("has where it would be for a place too, while none is open", async () => {
+    const { shell } = await show();
+    await shell.session.open("C:\\A.w3x");
+    flushSync();
+    await fireEvent.click(inSwitch("Campaign Editor"));
+    await fireEvent.click(inSwitch("Object Editor"));
+    flushSync();
+    const names = () => shell.history.behind.map(({ visit }) => visit.said);
+    expect(names()).toEqual(["Campaign Editor", "Terrain Editor"]);
+    shell.walk(-1);
+    await waitFor(() => expect(shell.history.ahead).toHaveLength(1));
+    expect(shell.lacksCampaign).toBe(true);
+    shell.walk(-1);
+    await waitFor(() => expect(shell.history.ahead).toHaveLength(2));
+    expect([shell.opened, shell.current?.page.id]).toEqual(["map", "showTerrain"]);
   });
 
   it("has none of the map's commands, nor the map any of its own", async () => {

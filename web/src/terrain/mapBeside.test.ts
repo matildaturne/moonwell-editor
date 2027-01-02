@@ -96,10 +96,9 @@ describe("the map beside another page", () => {
 
   it("leaves it the view of a place that the user goes back to", async () => {
     desk = await openTerrain();
-    const { editor, shell } = desk;
+    const { editor } = desk;
     const { view } = editor;
-    const older = editor.placeNow();
-    vi.spyOn(shell, "visit").mockImplementation(() => older.leave?.());
+    const older = editor.mapPlaces.now();
     view.moveOver(-500, -500);
     editor.lookAtAll();
     view.moveOver(500, 500);

@@ -157,10 +157,8 @@ export async function openTerrain(given: Given = {}) {
     say: (text) => said.push(text),
     keyOf: () => "",
     hasKey: () => false,
-    visit: () => {},
     show: () => {},
     showSettings: () => {},
-    shows: () => true,
     unfold: () => {},
     showObject: (kind, id) => shown.push([kind, id]),
     showSound: null,
@@ -168,7 +166,8 @@ export async function openTerrain(given: Given = {}) {
     mapBeside: null,
     importer: null,
   };
-  const editor = new TerrainEditor(shell);
+  const lists = new ObjectLists(shell);
+  const editor = new TerrainEditor(shell, lists);
   const { view } = editor;
   const under = { number: 0 };
   view.groundUnder = ({ clientX, clientY }) => [clientX, clientY, 0];
@@ -204,7 +203,7 @@ export async function openTerrain(given: Given = {}) {
 
   const desk = {
     editor,
-    lists: new ObjectLists(shell),
+    lists,
     shell,
     said,
     /** The objects gone to on the page that shows them. */

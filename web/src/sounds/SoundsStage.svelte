@@ -110,6 +110,7 @@ function onescape(event: KeyboardEvent): void {
   <LongList
     label={t("sounds.files")}
     role="tree"
+    scrolls="sounds {here.source}"
     items={rows ?? []}
     keyOf={({ folder, path }) => (folder ? `${path}/` : path)}
     {rowHeight}

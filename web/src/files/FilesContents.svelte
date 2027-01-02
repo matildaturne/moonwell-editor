@@ -4,15 +4,13 @@
  * into it, from outside the editor and from the table.
  */
 import {
-  FoldArrow,
-  foldByKey,
-  goByKey,
   icons,
-  LongList,
   type MenuPlace,
   type OpenMenu,
   PopMenu,
   RenameInput,
+  Tree,
+  TreeBar,
   t,
 } from "../controls/index.ts";
 import { hasFiles, hasOwn } from "./dropped.ts";
@@ -21,8 +19,6 @@ import { folderMenu } from "./menus.ts";
 import type { FolderLine } from "./table.ts";
 
 let { editor }: { editor: FilesEditor } = $props();
-
-const rowHeight = 22;
 
 /** Every file, and then the folders. */
 const lines = $derived<FolderLine[]>([
@@ -40,46 +36,21 @@ const shown = $derived(editor.table.folder.toLowerCase());
 const { renaming } = $derived(editor.moving);
 const renamed = $derived(renaming && "folder" in renaming ? renaming.folder : null);
 
-let list: LongList<FolderLine> | undefined = $state();
+let tree: Tree<FolderLine> | undefined = $state();
 let menu = $state.raw<OpenMenu | null>(null);
 /** The folder that something is dragged over; null for none. */
 let over = $state<string | null>(null);
 
+// The keys go on from the folder that shows, also where something else has shown it.
+$effect(() => tree?.goTo(shown));
+
 function open(line: FolderLine): void {
-  list?.focus();
   if (line.key !== shown) editor.table.openFolder(line.path);
 }
 
 function openMenu(line: FolderLine, at: MenuPlace): void {
   open(line);
   menu = { items: folderMenu(editor, line.path), at };
-}
-
-function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
-  // Those in the box of a new name are not for the tree.
-  if (event.target !== event.currentTarget) return;
-  const at = lines.findIndex(({ key }) => key === shown);
-  const to = goByKey(event, { at, count: lines.length });
-  const opens = foldByKey(event);
-  const line = lines[to ?? at];
-  if (to !== null) {
-    if (line) open(line);
-    list?.show(to);
-  } else if (opens !== null) {
-    if (line && line.open !== null && line.open !== opens) editor.table.toggle(line);
-  } else {
-    return;
-  }
-  event.preventDefault();
-}
-
-/** The key for a menu opens the one of the folder that shows. */
-function menuByKey(event: MouseEvent & { currentTarget: HTMLElement }): void {
-  if (event.button === 2 || event.target !== event.currentTarget) return;
-  event.preventDefault();
-  const at = lines.findIndex(({ key }) => key === shown);
-  const line = lines[at];
-  if (line && list) openMenu(line, list.menuPlaceOf(at));
 }
 
 /** Whether what is dragged can be dropped on a folder. The map's own files are somewhere already, so not on every file. */
@@ -102,70 +73,48 @@ function drop(event: DragEvent, line: FolderLine): void {
   if (hasFiles(event)) void editor.importing.drop(event.dataTransfer, line.path);
   else void editor.moving.into(line.path);
 }
+
+const attributes = (line: FolderLine) => ({
+  title: line.path,
+  class: over === line.key ? "outline -outline-offset-1 outline-accent" : "",
+  ondragover: (event: DragEvent) => dragOver(event, line),
+  ondragleave: () => {
+    if (over === line.key) over = null;
+  },
+  ondrop: (event: DragEvent) => drop(event, line),
+});
 </script>
 
-<aside class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel pt-[3px]" aria-label={t("imports.folders")}>
-  <LongList
+<aside class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel" aria-label={t("imports.folders")}>
+  <TreeBar label={t("imports.folders")} {lines} onfold={editor.table.foldAll} />
+  <Tree
     label={t("imports.folders")}
-    role="tree"
-    items={lines}
-    keyOf={({ key }) => key}
-    {rowHeight}
-    bind:this={list}
-    {onkeydown}
-    oncontextmenu={menuByKey}
+    {lines}
+    isChosen={({ key }) => key === shown}
+    onpick={open}
+    ondblclick={(line) => line.open !== null && editor.table.toggle(line)}
+    onmenu={openMenu}
+    ontoggle={(line) => editor.table.toggle(line)}
+    {attributes}
+    bind:this={tree}
   >
-    {#snippet row(line)}
-      {@const on = line.key === shown}
-      <!-- svelte-ignore a11y_click_events_have_key_events (the list has the keys) -->
-      <div
-        class="flex items-center gap-1.5 pr-2.5 whitespace-nowrap {on
-          ? 'bg-selection text-normal'
-          : 'hover:bg-hover'} {over === line.key ? 'outline -outline-offset-1 outline-accent' : ''}"
-        style:height="{rowHeight}px"
-        style:padding-left="{4 + line.depth * 14}px"
-        role="treeitem"
-        aria-level={line.depth + 1}
-        aria-selected={on}
-        aria-expanded={line.open ?? undefined}
-        tabindex="-1"
-        title={line.path}
-        onclick={() => open(line)}
-        ondblclick={() => line.open !== null && editor.table.toggle(line)}
-        oncontextmenu={(event) => {
-          event.preventDefault();
-          openMenu(line, { x: event.clientX, y: event.clientY });
-        }}
-        ondragover={(event) => dragOver(event, line)}
-        ondragleave={() => {
-          if (over === line.key) over = null;
-        }}
-        ondrop={(event) => drop(event, line)}
-      >
-        <FoldArrow
-          open={line.open}
-          onclick={() => {
-            list?.focus();
-            editor.table.toggle(line);
-          }}
+    {#snippet content(line)}
+      <span class="shrink-0 text-faint">
+        {#if line.key === ""}<icons.files size={13} />{:else}<icons.folder size={13} />{/if}
+      </span>
+      {#if line.key !== "" && line.path === renamed}
+        <RenameInput
+          value={line.name}
+          label={t("imports.newName", { name: line.name })}
+          onname={(name) => editor.moving.renamed(name)}
+          next={() => tree}
         />
-        <span class="shrink-0 text-faint">
-          {#if line.key === ""}<icons.files size={13} />{:else}<icons.folder size={13} />{/if}
-        </span>
-        {#if line.key !== "" && line.path === renamed}
-          <RenameInput
-            value={line.name}
-            label={t("imports.newName", { name: line.name })}
-            onname={(name) => editor.moving.renamed(name)}
-            next={() => list}
-          />
-        {:else}
-          <span class="truncate">{line.name}</span>
-        {/if}
-        <span class="ml-auto font-mono text-mono text-faint">{line.count}</span>
-      </div>
+      {:else}
+        <span class="truncate">{line.name}</span>
+      {/if}
+      <span class="ml-auto font-mono text-mono text-faint">{line.count}</span>
     {/snippet}
-  </LongList>
+  </Tree>
 </aside>
 
 <PopMenu label={t("imports.folders")} bind:menu />

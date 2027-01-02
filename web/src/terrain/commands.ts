@@ -305,6 +305,7 @@ function brushCommands({ strengthen, tools }: TerrainEditor): Command[] {
 
 /** How the user looks at the map. */
 function sightCommands({
+  contents,
   filterContents,
   look,
   lookAtAll,
@@ -318,6 +319,28 @@ function sightCommands({
       name: t("command.filterContents"),
       keys: ["Ctrl+F"],
       run: filterContents,
+    },
+    {
+      id: "contentsInFolders",
+      menu: "view.4",
+      name: t("command.contentsInFolders"),
+      keys: [],
+      once: true,
+      run: contents.switchFolders,
+    },
+    {
+      id: "collapseContents",
+      menu: "view.4",
+      name: t("command.collapseContents"),
+      keys: [],
+      run: () => contents.foldAll(false),
+    },
+    {
+      id: "expandContents",
+      menu: "view.4",
+      name: t("command.expandContents"),
+      keys: [],
+      run: () => contents.foldAll(true),
     },
     { id: "frameChosen", menu: "view.6", name: t("command.frameChosen"), keys: ["F"], run: look },
     {

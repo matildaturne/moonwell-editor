@@ -145,7 +145,6 @@ export class MapSettingsEditor implements FieldsHost {
 
   /** Goes to an object, on its page. */
   open(kind: Kind, id: string): void {
-    this.#shell.showSettings(null);
     this.#shell.showObject?.(kind, id);
   }
 

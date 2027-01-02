@@ -1,5 +1,5 @@
 <script lang="ts">
-/** The toolbar of the object editor: the kinds of object, what makes a new object, and which of the fields show and how. */
+/** The toolbar of the object editor: what makes a new object, and which of the fields show and how. */
 import {
   icons,
   nameWithKey,
@@ -11,7 +11,6 @@ import {
 } from "../controls/index.ts";
 import { FilterBar } from "../fields/index.ts";
 import type { ObjectEditor } from "./editor.svelte.ts";
-import KindsBar from "./KindsBar.svelte";
 
 let { editor, shell }: { editor: ObjectEditor; shell: Pick<Shell, "keyOf"> } = $props();
 
@@ -34,14 +33,12 @@ const views = $derived<Tool[]>([
 ]);
 </script>
 
-<KindsBar {editor} />
 {#if editable}
-  <span class="mx-0.5 h-4 w-px shrink-0 bg-line" aria-hidden="true"></span>
   <div class="flex shrink-0 gap-0.5" role="group" aria-label={t("details.object")}>
     <ToolbarButton
       name={t("details.new")}
       icon={icons.plus}
-      named="@[560px]:inline"
+      named="@[390px]:inline"
       title={nameWithKey(shell, own ? t("details.newOfBase") : t("details.newOfThis"), "newObject")}
       onclick={actions.startNew}
     />
@@ -49,7 +46,7 @@ const views = $derived<Tool[]>([
       <ToolbarButton
         name={t("details.copy")}
         icon={icons.duplicate}
-        named="@[560px]:inline"
+        named="@[390px]:inline"
         title={nameWithKey(shell, t("details.copyMore"), "copyObject")}
         onclick={actions.copyNow}
       />

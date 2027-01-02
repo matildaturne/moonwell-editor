@@ -49,6 +49,10 @@ function isOutmost(key: string, at: number, last: number, columns: number): bool
   );
 }
 
+/** Whether a key is one that goes through a list, whichever has the focus. */
+export const isListKey = ({ key, altKey, ctrlKey }: Press): boolean =>
+  !altKey && !ctrlKey && /^(Arrow(Up|Down|Left|Right)|Page(Up|Down)|Home|End)$/.test(key);
+
 /** Whether a key opens the line of a tree that the user is at, as Right does, or closes it, as Left does. Null for another key. */
 export function foldByKey({ key, altKey, ctrlKey }: Press): boolean | null {
   if (altKey || ctrlKey) return null;

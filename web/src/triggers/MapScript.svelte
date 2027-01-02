@@ -15,6 +15,7 @@ const openHere = () => item && editor.openScript(item.id);
 <section
   class="flex min-h-0 flex-col overflow-auto rounded-ui bg-panel p-4"
   aria-label={t("triggers.mapScript")}
+  data-scrolls="item {item?.id}"
 >
   {#if tree.problem}
     <p class="m-0 mb-3 text-warning">{tree.problem}</p>

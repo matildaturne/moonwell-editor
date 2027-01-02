@@ -69,6 +69,7 @@ describe("a key", () => {
   it("shows with spaces, and arrows as arrows", () => {
     expect(shownKey("Ctrl+Shift+Z")).toBe("Ctrl Shift Z");
     expect(shownKey("Alt+ArrowRight")).toBe("Alt →");
+    expect(shownKey("BrowserForward")).toBe("Browser Forward");
   });
 
   it("shows when it is the + itself, which also joins the parts of a key", () => {
@@ -138,7 +139,15 @@ describe("a key that is for what has the focus", () => {
     for (const target of [made("input"), made("textarea"), popup()]) {
       for (const key of ["G", "Shift+G", "Delete", "PageUp", "Shift+PageUp", "Enter"])
         expect(isOwn(target, key), key).toBe(true);
-      for (const key of ["Ctrl+S", "Ctrl+Shift+P", "Alt+ArrowLeft", "F2", "Shift+F3", "F10"])
+      for (const key of [
+        "Ctrl+S",
+        "Ctrl+Shift+P",
+        "Alt+ArrowLeft",
+        "F2",
+        "Shift+F3",
+        "F10",
+        "BrowserBack",
+      ])
         expect(isOwn(target, key), key).toBe(false);
     }
     expect(isOwn(document.body, "G")).toBe(false);

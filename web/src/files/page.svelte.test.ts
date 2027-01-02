@@ -4,7 +4,7 @@ import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { connect, filesChanged, type MapState, on, part } from "../bridge/index.ts";
 import type { Notice, OpenMap, PageSubject, Place, Shell } from "../controls/index.ts";
-import { showPage } from "../controls/testing.ts";
+import { followPlaces, showPage } from "../controls/testing.ts";
 import { settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { files } from "./index.ts";
@@ -25,15 +25,11 @@ const showObject = vi.fn();
 const showSound = vi.fn();
 const show = vi.fn();
 const showTrigger = vi.fn();
-/** The page that shows. */
-let page: string;
 
 async function open(core = new ImportsCore(hello, shield, sword, note)): Promise<void> {
   imports = core;
   connect(imports.core);
   said = [];
-  visited = [];
-  page = "showFiles";
   let state: MapState = imports.state;
   on("map", "changed", (told) => {
     state = told;
@@ -50,14 +46,13 @@ async function open(core = new ImportsCore(hello, shield, sword, note)): Promise
     },
     say: (text: string, notice?: Notice) => said.push([text, notice]),
     keyOf: (command: string) => (command === "undo" ? "Ctrl Z" : ""),
-    visit: (place: Place) => visited.push(place),
     show,
-    shows: (id: string) => id === page,
     showObject,
     showSound,
     usedBy: { find: vi.fn(), show: showTrigger },
   } as unknown as Shell;
   subject = files(shell);
+  visited = followPlaces(() => subject.page.place?.() ?? null);
   showPage(subject.page, subject.dialogs);
   await waitFor(() => expect(rows().length + core.files.length).toBe(2 * core.files.length));
 }
@@ -150,7 +145,7 @@ describe("the table", () => {
     expect(names()).toEqual([shield, sword, hello, note]);
     await fireEvent.click(folder(/war3mapImported/));
     expect(names()).toEqual([shield, sword, note]);
-    expect(visited.map(({ key }) => key)).toEqual(["war3mapimported"]);
+    expect(visited.map(({ key }) => key)).toEqual(["", "war3mapimported"]);
     await fireEvent.input(screen.getByLabelText("Filter files"), { target: { value: "btn" } });
     expect(names()).toEqual([shield, sword]);
     screen.getByText("2 files · 2.0 KB");
@@ -370,15 +365,7 @@ describe("importing", () => {
     await fireEvent.click(folder(/Sound/));
     await dropOn(folder(/All files/), entry("BTNAxe.blp"));
     await waitFor(() => expect(chosen()).toEqual(["war3mapImported\\BTNAxe.blp"]));
-    expect(visited.map(({ key }) => key)).toEqual(["sound", "war3mapimported"]);
-  });
-
-  it("leaves the places of another page alone that the user has gone to", async () => {
-    await fireEvent.click(folder(/Sound/));
-    await dropOn(folder(/All files/), entry("BTNAxe.blp", 40));
-    page = "showObjects";
-    await waitFor(() => expect(chosen()).toEqual(["war3mapImported\\BTNAxe.blp"]));
-    expect(visited.map(({ key }) => key)).toEqual(["sound"]);
+    expect(visited.map(({ key }) => key)).toEqual(["", "sound", "war3mapimported"]);
   });
 
   it("leaves the file chosen that is clicked meanwhile", async () => {
@@ -819,6 +806,17 @@ describe("a folder", () => {
     expect(await fireEvent.keyDown(tree, { key: "ArrowLeft" })).toBe(false);
   });
 
+  it("closes and opens all folders at once", async () => {
+    const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+    const folders = () =>
+      within(screen.getByRole("tree", { name: "Folders" })).getAllByRole("treeitem").length;
+    const all = folders();
+    await fireEvent.click(button("Collapse all"));
+    expect([folders() < all, button("Collapse all").disabled]).toEqual([true, true]);
+    await fireEvent.click(button("Expand all"));
+    expect([folders(), button("Expand all").disabled]).toEqual([all, true]);
+  });
+
   it("goes to its first and its last folder with Home and End", async () => {
     const tree = screen.getByRole("tree", { name: "Folders" });
     const folders = within(tree).getAllByRole("treeitem");
@@ -922,19 +920,50 @@ describe("a folder", () => {
     );
     // As an undo does.
     imports.rename("Icons\\", "war3mapImported\\");
-    await waitFor(() => expect(names()).toHaveLength(4));
-    expect(folder(/All files/).getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => expect(names()).toEqual([shield, sword, note]));
+    expect(folder(/war3mapImported/).getAttribute("aria-selected")).toBe("true");
   });
 
   it("is no place to go back to once no file is in it", async () => {
     for (const name of [/war3mapImported/, /Notes/, /All files/])
       await fireEvent.click(folder(name));
-    const there = () => visited.map((place) => place.there?.() ?? true);
+    const there = () => visited.slice(1).map((place) => place.there?.() ?? true);
     expect(there()).toEqual([true, true, true]);
     imports.rename("war3mapImported\\Notes", "war3mapImported\\Texts");
     await waitFor(() => expect(there()).toEqual([true, false, true]));
     imports.rename("war3mapImported\\Texts", "war3mapImported\\Notes");
     await waitFor(() => expect(there()).toEqual([true, true, true]));
+  });
+
+  it("is the same place still once it has another name, as is one in it, until an undo gives it the old one back", async () => {
+    for (const name of [/Notes/, /war3mapImported/]) await fireEvent.click(folder(name));
+    const [, notes, usual] = visited;
+    const names = () =>
+      [notes, usual].map((place) => [place?.name(), place?.key, place?.there?.()]);
+    await fireEvent.contextMenu(folder(/war3mapImported/));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    const box = await screen.findByLabelText("New name of war3mapImported");
+    await fireEvent.input(box, { target: { value: "Icons" } });
+    await fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() =>
+      expect(names()).toEqual([
+        ["Icons\\Notes", "icons\\notes", true],
+        ["Icons", "icons", true],
+      ]),
+    );
+    notes?.show();
+    await waitFor(() => expect(folder(/Notes/).getAttribute("aria-selected")).toBe("true"));
+    imports.rename("Icons\\", "war3mapImported\\");
+    await waitFor(() =>
+      expect(names().map(([name]) => name)).toEqual(["war3mapImported\\Notes", "war3mapImported"]),
+    );
+    // None was between them that the user did not go to.
+    expect(visited.map((place) => place.name())).toEqual([
+      "All files",
+      "war3mapImported\\Notes",
+      "war3mapImported",
+      "war3mapImported\\Notes",
+    ]);
   });
 });
 

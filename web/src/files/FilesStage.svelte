@@ -189,6 +189,7 @@ function drop(event: DragEvent): void {
   <LongList
     label={t("imports.table")}
     role="listbox"
+    scrolls="files {editor.table.folder}"
     items={rows}
     keyOf={({ path }) => path}
     {rowHeight}

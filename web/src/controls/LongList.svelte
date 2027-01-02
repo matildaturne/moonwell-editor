@@ -16,6 +16,8 @@ type Props = {
   /** How high a row is, in pixels. Each has to be exactly that. */
   rowHeight: number;
   row: Snippet<[Item]>;
+  /** What it shows, for back and forward to have it scrolled as it was (`data-scrolls`); without this they do not. */
+  scrolls?: string;
   /** Told how far it is scrolled sideways, for headings over it. */
   onsideways?: (left: number) => void;
 } & Pick<HTMLAttributes<HTMLDivElement>, "class" | "onkeydown" | "oncontextmenu">;
@@ -27,6 +29,7 @@ let {
   keyOf,
   rowHeight,
   row,
+  scrolls,
   onsideways,
   class: more = "min-h-0 flex-1",
   ...rest
@@ -78,6 +81,7 @@ export function menuPlaceOf(at: number): { x: number; y: number } {
   class="overflow-auto outline-none {more}"
   {role}
   aria-label={label}
+  data-scrolls={scrolls}
   tabindex="0"
   bind:this={scroller}
   bind:clientHeight={height}

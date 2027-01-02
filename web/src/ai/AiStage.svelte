@@ -83,7 +83,7 @@ function onescape(event: KeyboardEvent): void {
         <LinesTable {editor} {list} {title} />
       {:else}
         <fieldset class="contents" disabled={editor.readOnly}>
-          <div class="min-h-0 flex-1 overflow-auto px-3 py-2">
+          <div class="min-h-0 flex-1 overflow-auto px-3 py-2" data-scrolls="ai {spot}">
             {#if section === "general"}<General {editor} {ai} />{:else}<Heroes {editor} {ai} />{/if}
           </div>
         </fieldset>

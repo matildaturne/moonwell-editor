@@ -65,7 +65,6 @@ export class AiScripts {
     // What is typed is for the AI that shows still.
     sendTyped();
     this.#editor.here.script = path;
-    this.#shell.visit(this.placeOf(path));
   };
 
   /** A script as a place to go back to. */

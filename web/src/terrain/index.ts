@@ -29,7 +29,7 @@ type Ground = { size: View; tileset: View; closed: () => void };
 
 /** The map's terrain as a subject: the map drawn, with what stands on it, and the tools that change it. */
 export function terrain(shell: Shell, lists: ObjectLists): PageSubject & { ground: Ground } {
-  const editor = new TerrainEditor(shell);
+  const editor = new TerrainEditor(shell, lists);
   const edits = new GroundEdits();
   return {
     of: "map",
@@ -39,7 +39,7 @@ export function terrain(shell: Shell, lists: ObjectLists): PageSubject & { groun
       name: t("terrain.page"),
       short: t("terrain.pageShort"),
       icon: editorIcons.terrain,
-      place: editor.placeNow,
+      place: editor.mapPlaces.now,
       toolbar: view(TerrainToolbar, { editor, shell }),
       contents: view(TerrainContents, { editor, lists, shell }),
       stage: view(TerrainStage, { editor, lists, shell }),

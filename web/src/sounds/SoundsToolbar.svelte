@@ -5,7 +5,7 @@
  */
 import { FilterBox, icons, nameWithKey, ToolbarButton, t } from "../controls/index.ts";
 import type { SoundEditor } from "./editor.svelte.ts";
-import type { Source } from "./here.svelte.ts";
+import { sourceNames, sources } from "./here.svelte.ts";
 
 let { editor }: { editor: SoundEditor } = $props();
 
@@ -35,15 +35,10 @@ const actions = $derived([
     run: editor.import,
   },
 ]);
-const sources: { of: Source; name: string }[] = [
-  { of: "sounds", name: t("sounds.sounds") },
-  { of: "music", name: t("sounds.music") },
-  { of: "imported", name: t("sounds.imported") },
-];
 </script>
 
 <div class="flex shrink-0 gap-0.5" role="group" aria-label={t("sounds.source")}>
-  {#each sources as { of, name } (of)}
+  {#each sources as of (of)}
     <button
       type="button"
       class="h-[22px] rounded-ui px-1.5 {of === here.source
@@ -52,7 +47,7 @@ const sources: { of: Source; name: string }[] = [
       aria-pressed={of === here.source}
       onclick={() => editor.files.showSource(of)}
     >
-      {name}
+      {sourceNames[of]}
     </button>
   {/each}
 </div>

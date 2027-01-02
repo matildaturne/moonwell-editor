@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { TreeEntry } from "../../bridge/index.ts";
 import { answered } from "../../bridge/testing.ts";
 import { cameraMark, footman, regionMark } from "../../mapView/testing.ts";
 import { areas, type Desk, openTerrain, showAreas } from "../desk.svelte.testing.ts";
@@ -373,5 +374,172 @@ describe("the contents", () => {
     expect(editor.chosen.numbers).toEqual([2]);
     await fireEvent.click(await screen.findByRole("menuitem", { name: /^Place more/ }));
     expect(editor.tools.placing.typeId).toBe("hkni");
+  });
+});
+
+describe("the filters of the contents", () => {
+  const object = (id: string, path: string[], more: Partial<TreeEntry> = {}): TreeEntry => ({
+    id,
+    baseId: null,
+    name: id,
+    suffix: "",
+    path,
+    changed: false,
+    icon: "",
+    iconModes: null,
+    hidden: false,
+    ...more,
+  });
+  const objects = {
+    unit: [
+      object("hkni", ["Human", "Melee", "Units"]),
+      object("hfoo", ["Human", "Melee", "Units"], { changed: true }),
+      object("ogre", ["Orc", "Melee", "Buildings"]),
+      object("h000", ["Custom", "Human", "Melee", "Heroes"], { baseId: "hfoo" }),
+    ],
+    item: [object("ratf", ["Permanent"])],
+  };
+  const placed = [
+    footman({ number: 1, owner: 0 }),
+    footman({ number: 2, owner: 1 }),
+    footman({ number: 3, owner: 1, ...knight }),
+    footman({ number: 4, owner: 1, typeId: "h000", name: "Captain" }),
+    footman({ number: 5, owner: 24, typeId: "YYU0", name: "Random unit" }),
+    footman({ number: 6, owner: 24, typeId: "zzzz", name: "zzzz" }),
+    footman({ number: 7, owner: -1, kind: "item", typeId: "ratf", name: "Claws" }),
+  ];
+
+  async function openPlaced() {
+    desk = await openTerrain({ things: placed, objects });
+    desk.lists.of("unit");
+    desk.lists.of("item");
+    showAreas(desk);
+    await vi.waitFor(() => expect(desk.lists.of("unit") && desk.lists.of("item")).toBeTruthy());
+    flushSync();
+    return desk.editor.contents;
+  }
+  const pick = (group: string, ...choices: string[]) => {
+    for (const choice of choices) desk.editor.contents.filters.toggle(group, choice);
+    flushSync();
+  };
+  const first = () => rows().map(([name, count]) => `${name} ${count ?? ""}`.trim());
+
+  it("offer what the map has, with how much there is of it", async () => {
+    const list = await openPlaced();
+    const offered = list
+      .filterGroups()
+      .map(({ name, choices }) => [name, choices.map((each) => `${each.name} ${each.count}`)]);
+    expect(offered).toEqual([
+      ["Kind", ["Units 6", "Items 1", "Regions 1", "Cameras 1"]],
+      ["Owner", ["Player 1 1", "Player 2 3", "Neutral Hostile 2"]],
+      ["Origin", ["Standard 2", "Changed 2", "Custom 1", "Random 1", "Missing 1"]],
+      ["Type", ["Heroes 1", "Units 3"]],
+    ]);
+  });
+
+  it("leave the kinds picked", async () => {
+    await openPlaced();
+    pick("kind", "item", "camera");
+    expect(first()).toEqual(["Items 1", "Claws 1", "Cameras 1", "Intro"]);
+    pick("kind", "item", "camera", "itemTable");
+    expect(first()).toEqual(["Item Tables 0"]);
+  });
+
+  it("leave only what the players picked own, which a type stands for then", async () => {
+    await openPlaced();
+    pick("owner", "1");
+    expect(first()).toEqual(["Units 3", "Captain 1", "Footman 1", "Knight 1"]);
+    await fireEvent.click(row(/^Footman/), { ctrlKey: true });
+    expect([desk.editor.chosen.numbers, chosen()]).toEqual([
+      [2],
+      [expect.stringMatching(/^Footman/)],
+    ]);
+    // One that is given to another player goes.
+    await desk.changed({ things: [footman({ number: 2, owner: 0 })] });
+    expect(first()).toEqual(["Units 2", "Captain 1", "Knight 1"]);
+  });
+
+  it("leave what has a choice of each group picked", async () => {
+    await openPlaced();
+    pick("origin", "custom", "missing");
+    expect(first()).toEqual(["Units 2", "Captain 1", "zzzz 1"]);
+    pick("owner", "1");
+    expect(first()).toEqual(["Units 1", "Captain 1"]);
+    pick("race", "Orc");
+    expect(rowsOrNone()).toEqual([]);
+    contents().getByText("Nothing matches the filters.");
+  });
+  const rowsOrNone = () => contents().queryAllByRole("treeitem");
+
+  it("find what the user has hidden on the map", async () => {
+    const list = await openPlaced();
+    desk.editor.chosen.choose([3]);
+    desk.editor.things.hide();
+    pick("sight", "hidden");
+    expect(first()).toEqual(["Units 1", "Knight 1"]);
+    list.reveal("itemTable");
+    flushSync();
+    expect(list.filters.count(list.filterIds)).toBe(0);
+  });
+
+  it("go with folders as the object editor has them, after which comes what is no object", async () => {
+    const list = await openPlaced();
+    await fireEvent.click(contents().getByRole("button", { name: "Folders" }));
+    expect(list.inFolders).toBe(true);
+    expect(first().slice(0, 7)).toEqual([
+      "Units 6",
+      "Human 3",
+      "Custom 1",
+      "Random unit 1",
+      "zzzz 1",
+      "Items 1",
+      "Permanent 1",
+    ]);
+    await fireEvent.click(row(/^Human/));
+    await fireEvent.click(row(/^Melee/));
+    await fireEvent.click(row(/^Units 3/));
+    const levels = contents()
+      .getAllByRole("treeitem")
+      .slice(0, 6)
+      .map(
+        (each) =>
+          `${each.getAttribute("aria-level")} ${each.querySelector("span.truncate")?.textContent}`,
+      );
+    expect(levels).toEqual(["1 Units", "2 Human", "3 Melee", "4 Units", "5 Knight", "5 Footman"]);
+
+    // The line of a thing on the map is that of the folder it is in while that is closed.
+    desk.editor.chosen.choose([4]);
+    flushSync();
+    expect(list.lines[list.lineOf(4)]?.key).toBe("unit:Custom");
+    await fireEvent.click(contents().getByRole("button", { name: "Folders" }));
+    expect(first().slice(0, 2)).toEqual(["Units 6", "Captain 1"]);
+  });
+
+  it("open and close everything at once", async () => {
+    const list = await openPlaced();
+    list.switchFolders();
+    flushSync();
+    const press = (name: string) => fireEvent.click(contents().getByRole("button", { name }));
+    await press("Collapse all");
+    expect(list.lines.map(({ depth }) => depth)).toEqual(list.lines.map(() => 0));
+    await press("Expand all");
+    expect(list.lines.filter(({ what }) => what === "thing")).toHaveLength(placed.length);
+    expect(list.lines.every((line) => !("open" in line) || line.open)).toBe(true);
+    list.switchFolders();
+  });
+
+  it("have a menu by the key for it, and a folder closed from what is in it", async () => {
+    await openPlaced();
+    await fireEvent.click(row(/^Knight/), { ctrlKey: true });
+    const tree = contents().getByRole("tree");
+    await fireEvent.keyDown(tree, { key: "ArrowRight" });
+    await fireEvent.keyDown(tree, { key: "ArrowDown" });
+    expect(desk.editor.chosen.numbers).toEqual([3]);
+    await fireEvent.contextMenu(tree);
+    await screen.findByRole("menuitem", { name: /^Cut/ });
+    await fireEvent.keyDown(tree, { key: "ArrowLeft" });
+    expect(row(/^Knight/).ariaExpanded).toBe("false");
+    await fireEvent.keyDown(tree, { key: "ArrowLeft" });
+    expect(row(/^Units/).ariaExpanded).toBe("false");
   });
 });

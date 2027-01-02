@@ -69,6 +69,13 @@ export function commandsOf(editor: ObjectEditor): Command[] {
       run: panel.focusFilter,
     },
     {
+      id: "filterObjects",
+      menu: "view.3",
+      name: t("command.filterObjects"),
+      keys: [],
+      run: editor.filterTree,
+    },
+    {
       id: "fieldIds",
       menu: "view.3",
       name: t("command.fieldIds"),
@@ -111,12 +118,27 @@ export function commandsOf(editor: ObjectEditor): Command[] {
       run: panel.closeAll,
     },
     { id: "expandAll", menu: "view.4", name: t("command.expandAll"), keys: [], run: panel.openAll },
+    {
+      id: "collapseContents",
+      menu: "view.4",
+      name: t("command.collapseContents"),
+      keys: [],
+      run: () => editor.foldTree(false),
+    },
+    {
+      id: "expandContents",
+      menu: "view.4",
+      name: t("command.expandContents"),
+      keys: [],
+      run: () => editor.foldTree(true),
+    },
     ...objectRules.kinds.map((kind) => ({
       id: `kind${kind.charAt(0).toUpperCase()}${kind.slice(1)}`,
       name: t("command.showKind", { kind: kindLooks[kind].name }),
       keys: [],
       menu: "view.5" as const,
-      run: () => editor.openKind(kind),
+      once: true,
+      run: () => editor.showOnly(kind),
     })),
   ];
 }

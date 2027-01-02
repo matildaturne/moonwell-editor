@@ -52,10 +52,9 @@ public static class Samples
             // What a page asks again each time the version of its part has changed.
             async Task Look()
             {
-                await page.Ask("objects.tree", new { kind = "unit" });
+                await LookAtTheObjects(page);
                 await page.Ask("objects.object", new { kind = "unit", id = "hfoo" });
                 await page.Ask("objects.usedBy", new { kind = "unit", id = "hfoo" });
-                await page.Ask("objects.tree", new { kind = "ability" });
             }
         }),
         ["make-an-object"] = await Conversation(root, "we-heavy", null, async page =>
@@ -65,10 +64,7 @@ public static class Samples
             await page.Ask("map.open", new { path = MapPath, discard = false });
             await LookAtTheMap(page);
             await page.Ask("gameData.choices");
-            foreach (var kind in new[] { "unit", "item", "destructable", "doodad", "ability", "buff", "upgrade" })
-            {
-                await page.Ask("objects.tree", new { kind });
-            }
+            await LookAtTheObjects(page);
 
             var paladin = new { kind = "unit", id = "Hpal" };
             await page.Ask("objects.object", paladin);
@@ -86,11 +82,7 @@ public static class Samples
             // The page asks for the object that shows, which is the other one just before and after the change.
             async Task Look()
             {
-                foreach (var kind in new[] { "unit", "ability", "upgrade" })
-                {
-                    await page.Ask("objects.tree", new { kind });
-                }
-
+                await LookAtTheObjects(page);
                 foreach (var hero in new[] { paladin, made })
                 {
                     await page.Ask("objects.object", hero);
@@ -226,6 +218,15 @@ public static class Samples
         await page.Load("/terrain/things", "?number=1");
         await page.Ask("terrain.things", new { mode = "de" });
         await page.Ask("terrain.tables");
+    }
+
+    // The object editor's tree has every kind.
+    private static async Task LookAtTheObjects(Page page)
+    {
+        foreach (var kind in new[] { "unit", "item", "destructable", "doodad", "ability", "buff", "upgrade" })
+        {
+            await page.Ask("objects.tree", new { kind });
+        }
     }
 
     // What can be placed, which that page lists.

@@ -1,6 +1,7 @@
 /** For the shell's tests: its window over a core that answers what the test says. */
 import { fireEvent, render, waitFor } from "@testing-library/svelte";
 import { flushSync } from "svelte";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { vi } from "vitest";
 import { connect, type GameDataState, type MapState } from "../bridge/index.ts";
 import { answered, FakeCore, mapAt } from "../bridge/testing.ts";
@@ -82,6 +83,35 @@ const nothing = (() => ({})) as never;
 /** A subject with an empty page. */
 export function aSubject(id: string, name: string, ...commands: Command[]): PageSubject {
   return { page: { id, name, icon: nothing, stage: view(nothing, {}) }, commands };
+}
+
+/** A subject whose page shows one thing at a time, such as an object, or none. */
+export function aSubjectOfPlaces(id: string, name: string) {
+  const state = new SvelteMap<"at", string>();
+  const gone = new SvelteSet<string>();
+  const subject = aSubject(id, name);
+  const show = vi.fn((key: string) => void state.set("at", key));
+  subject.page.place = () => {
+    const key = state.get("at");
+    if (key === undefined) return null;
+    const there = () => !gone.has(key);
+    return { key, name: () => `Unit ${key}`, note: key, there, show: () => show(key) };
+  };
+  return {
+    subject,
+    /** The user picks some on the page, one after the other. */
+    pick: (...keys: string[]) => {
+      for (const key of keys) {
+        state.set("at", key);
+        flushSync();
+      }
+    },
+    gone,
+    show,
+    get at() {
+      return state.get("at");
+    },
+  };
 }
 
 export type Folder = NonNullable<Parameters<typeof useFolder>[0]>;

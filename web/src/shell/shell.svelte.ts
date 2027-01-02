@@ -17,20 +17,21 @@ import type {
   Shell,
   Subject,
 } from "../controls/index.ts";
-import { nameWithKey, PerMap, sendTyped, t } from "../controls/index.ts";
+import { isListKey, nameWithKey, PerMap, sendTyped, t } from "../controls/index.ts";
 import { hotkeyIds, settings } from "../settings/index.ts";
 import { Areas } from "./areas.svelte.ts";
 import { foldCommands, folds, ownCommands } from "./commands.ts";
 import { Composite } from "./compositeMap/composite.svelte.ts";
 import { Frame } from "./frame.svelte.ts";
 import { GameData } from "./gameData.svelte.ts";
-import { History, type Visit } from "./history.svelte.ts";
+import { History, type Spot, type Visit } from "./history.svelte.ts";
 import { areOfUser, keysOf } from "./hotkeys.ts";
 import { keysOfPress, shownKey } from "./keys.ts";
 import { mapFacts } from "./mapFacts.ts";
 import { placeOf } from "./names.ts";
 import { type PreferencePart, Preferences } from "./preferences.svelte.ts";
 import { isSamePath, Recent } from "./recent.svelte.ts";
+import { scrollBack, scrollsNow } from "./scrolls.ts";
 import { Session } from "./session.svelte.ts";
 import { Updates } from "./updates.svelte.ts";
 
@@ -47,6 +48,14 @@ export type Shown =
   | "compositeMap"
   | "compositeOpenMap";
 
+/** A page as a place, or what shows while nothing is open. */
+const bareOf = (key: string, name: () => string): Place => ({
+  key,
+  name,
+  note: "",
+  show: () => {},
+});
+
 /**
  * Everything around the subjects' pages: the window, the open map, the game's data, the commands and their keys, and the
  * messages in the status bar. The subjects plug into it (`Subject`), and it knows none of them by name.
@@ -55,7 +64,10 @@ export class EditorShell implements Shell {
   readonly game = new GameData((folder, error) =>
     this.say(t("notice.gameFailed", { folder, error }), { warn: true }),
   );
-  readonly history = new History(() => this.opened);
+  readonly history = new History(
+    () => this.opened,
+    (of) => this.session.opened(of)?.id,
+  );
   readonly session: Session;
   readonly frame: Frame;
   readonly updates = new Updates();
@@ -94,6 +106,26 @@ export class EditorShell implements Shell {
   // The map the program was started with comes before any the user picks.
   #started = $state(false);
   #timer: ReturnType<typeof setTimeout> | undefined;
+  // How many ways to something the user is on: a page can take a moment to get there.
+  #reaching = $state(0);
+  // Whether the user goes back to where the other one of the two that can be open shows.
+  #crosses = false;
+  // Whether the last thing that the user did was to press a key that goes through a list.
+  #steps = false;
+  /** Where the user is, by what shows: a place on the page, the page itself, or where a map or a campaign would be. */
+  readonly #spot: Spot = $derived.by(() => {
+    const { current, map, opened: of } = this;
+    const passing = this.#reaching > 0;
+    if (!map || !current) {
+      const name = () => t(of === "campaign" ? "campaign.page" : "start.open");
+      const at = { of, map: map?.id, subject: undefined, bare: true };
+      // What shows while the program starts is nowhere that the user went.
+      return { ...at, place: bareOf("", name), passing: passing || !this.#started };
+    }
+    const shown = this.page?.place?.() ?? null;
+    const place = shown ?? bareOf(current.page.id, () => current.page.name);
+    return { place, subject: current, of, map: map.id, bare: shown === null, passing };
+  });
 
   /**
    * @param subjects Makes the subjects, which are handed the shell.
@@ -101,15 +133,7 @@ export class EditorShell implements Shell {
    */
   constructor(subjects: (shell: Shell) => Subject[], console?: (shell: Shell) => Console) {
     this.session = new Session(this.say, {
-      leaves: () => this.history.leave(),
-      opened: (another) => {
-        if (another) {
-          this.history.forget(this.opened);
-          if (this.current) this.#arrive(this.current);
-        }
-        this.recent.opened(this.map?.info);
-      },
-      closed: (of) => this.history.forget(of),
+      opened: () => this.recent.opened(this.map?.info),
       beforeSave: this.beforeSave,
     });
     this.frame = new Frame(this.session.mayClose);
@@ -140,11 +164,12 @@ export class EditorShell implements Shell {
     onLost(() => {
       this.problem = t("error.lost");
     });
-    // What a page shows can be there only once the core has answered.
+    // Whatever takes the user somewhere else: a click, an undo, or the core's answer.
     $effect.root(() => {
       $effect(() => {
-        const place = this.history.isBare ? this.page?.place?.() : null;
-        if (place) untrack(() => this.history.settle(place));
+        // It can be called something else by now.
+        this.#spot.place.name();
+        untrack(this.#look);
       });
     });
   }
@@ -190,9 +215,13 @@ export class EditorShell implements Shell {
 
   /** Goes to a subject's page on the other one of the two that can be open. */
   async #cross(of: Opened, subject: PageSubject): Promise<void> {
-    if (!(await this.#turn(of))) return;
-    this.#picked = { ...this.#picked, [of]: subject };
-    this.#arrive(subject);
+    this.#look();
+    this.#reaching++;
+    try {
+      if (await this.#turn(of)) this.#picked = { ...this.#picked, [of]: subject };
+    } finally {
+      this.#reaching--;
+    }
   }
 
   /** Brings the user to the map or to the campaign. Where none is open, that is the campaign that the open map is in. */
@@ -203,31 +232,60 @@ export class EditorShell implements Shell {
     return this.opened === of;
   }
 
-  /**
-   * Shows a subject's page, to which back goes from the next one.
-   * @param passing Whether the user is on the way to something on it, which will be the place.
-   */
-  #go(subject: PageSubject | undefined, passing = false): void {
+  /** Shows a subject's page. */
+  #go(subject: PageSubject | undefined): void {
     if (!subject || subject === this.current) return;
+    this.#look();
     sendTyped();
-    this.#arrive(subject, passing);
     this.#picked = { ...this.#picked, [this.opened]: subject };
   }
 
-  /** What a page shows is a place that the user is at now; the page itself where that is nothing in particular. */
-  #arrive(subject: PageSubject, passing = false): void {
-    if (!this.map) return;
-    const { page } = subject;
-    const shown = page.place?.();
-    const place = shown ?? {
-      key: page.id,
-      name: () => page.name,
-      note: "",
-      show: () => {},
-    };
-    const standing = passing ? "passing" : shown ? undefined : "bare";
-    this.history.visit({ place, subject, ...(standing && { standing }) });
+  /**
+   * Goes to something on a subject's page. What that page showed before is nowhere that the user went. They come from the settings when
+   * those are open, which back opens again.
+   * @param show Has the page show it. It can take a moment.
+   */
+  async #reach(subject: PageSubject, show: () => unknown): Promise<void> {
+    const { settingsTab: tab } = this;
+    const from = this.dialog === "settings" ? { tab: tab.id, part: tab.shown } : null;
+    this.#look();
+    const { kept } = this.history.here ?? {};
+    if (from) {
+      this.#keepScrolls();
+      if (kept) kept.settings = from;
+      this.showSettings(null);
+    }
+    this.#reaching++;
+    try {
+      this.#go(subject);
+      await show();
+    } finally {
+      this.#reaching--;
+    }
+    this.#look();
+    // It was what they were at already.
+    if (kept && kept === this.history.here?.kept) kept.settings = null;
   }
+
+  /** Has the history know where the user is now. It is told by itself too, but only once all that runs now is done. */
+  readonly #look = (): void => {
+    if (!this.#crosses) this.history.see(this.#spot, this.#steps);
+  };
+
+  /** Keeps how far the page is scrolled with the place that the user is at. */
+  #keepScrolls(): void {
+    const { here } = this.history;
+    if (here) here.kept.scrolls = scrollsNow();
+  }
+
+  /**
+   * The user is about to do something, which can take them elsewhere.
+   * @param press The key, when it is one that they press.
+   */
+  readonly acts = (press?: KeyboardEvent): void => {
+    this.#steps = press !== undefined && isListKey(press);
+    this.#keepScrolls();
+  };
 
   /** Whether the user is at the map or at the campaign, be one open or not. */
   get opened(): Opened {
@@ -304,7 +362,6 @@ export class EditorShell implements Shell {
     try {
       await Promise.all([this.frame.start(), this.game.start()]);
       await this.session.start();
-      if (this.current) this.#arrive(this.current);
       await this.game.ready;
       if (!this.map) await this.session.openFirst();
       this.#started = true;
@@ -324,15 +381,9 @@ export class EditorShell implements Shell {
     this.#timer = setTimeout(() => (this.notice = null), (options.warn ? 10 : 6) * 1000);
   };
 
-  visit = (place: Place): void => {
-    this.history.visit({ place, subject: this.current });
-  };
-
   show = (page: string): void => {
     this.#go(this.pages.find((subject) => subject.page.id === page) ?? this.current);
   };
-
-  shows = (page: string): boolean => this.current?.page.id === page;
 
   /** Shows the page after the one that shows, or the one before for -1. */
   showNext(by: 1 | -1): void {
@@ -372,31 +423,22 @@ export class EditorShell implements Shell {
   get showObject(): Shell["showObject"] {
     const shows = this.pages.find((subject) => subject.showObject);
     if (!shows) return null;
-    return (kind, id) => {
-      this.#go(shows, true);
-      shows.showObject?.(kind, id);
-    };
+    return (kind, id) => void this.#reach(shows, () => shows.showObject?.(kind, id));
   }
 
   get showSound(): Shell["showSound"] {
     const shows = this.pages.find((subject) => subject.showSound);
     if (!shows) return null;
-    return (number) => {
-      this.#go(shows, true);
-      shows.showSound?.(number);
-    };
+    return (number) => void this.#reach(shows, () => shows.showSound?.(number));
   }
 
   get usedBy(): Shell["usedBy"] {
     const has = this.pages.find((subject) => subject.usedBy);
     const { usedBy } = has ?? {};
-    if (!usedBy) return null;
+    if (!has || !usedBy) return null;
     return {
       find: usedBy.find,
-      show: (trigger) => {
-        this.#go(has, true);
-        usedBy.show(trigger);
-      },
+      show: (trigger) => void this.#reach(has, () => usedBy.show(trigger)),
     };
   }
 
@@ -415,23 +457,42 @@ export class EditorShell implements Shell {
 
   /** Goes a number of steps forward through the places the user has been to, or back when it is below 0. */
   walk = (by: number): void => {
+    this.#look();
     const visit = this.history.find(by);
     if (!visit) return;
+    this.#keepScrolls();
     if (visit.of === this.opened) this.#return(visit);
-    else {
-      void this.session.turn(visit.of).then((there) => {
-        if (there) this.#return(visit);
-      });
-    }
+    else void this.#crossTo(visit);
   };
+
+  /** Goes to a place where the user has been before, on the other one of the two that can be open. */
+  async #crossTo(visit: Visit): Promise<void> {
+    // What that one showed last is nowhere that they go now.
+    this.#crosses = true;
+    const turning = this.session.turn(visit.of);
+    const there = await turning.finally(() => {
+      this.#crosses = false;
+    });
+    if (there) this.#return(visit);
+    else this.#look();
+  }
 
   /** Goes to a place where the user has been before. */
   #return(visit: Visit): void {
+    const { kept, of, place, subject } = visit;
     this.history.goTo(visit);
     // Its boxes go with the page that shows.
-    if (visit.subject !== this.current) sendTyped();
-    this.#picked = { ...this.#picked, [visit.of]: visit.subject };
-    void visit.place.show();
+    if (subject !== this.current) sendTyped();
+    if (subject) this.#picked = { ...this.#picked, [of]: subject };
+    place.show();
+    this.history.settle(this.#spot);
+    const { settings } = kept;
+    if (settings) {
+      kept.settings = null;
+      this.settingsTabs.find(({ id }) => id === settings.tab)?.show(settings.part);
+      this.showSettings(settings.tab);
+    }
+    scrollBack(kept.scrolls);
   }
 
   readonly showSettings = (id: string | null): void => {

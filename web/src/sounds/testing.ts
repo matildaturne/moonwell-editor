@@ -10,8 +10,8 @@ import {
   type TriggerUses,
 } from "../bridge/index.ts";
 import { answered, FakeCore, idOf, mapAt, refused } from "../bridge/testing.ts";
-import type { Command, OpenMap, Place, Shell } from "../controls/index.ts";
-import { showPage } from "../controls/testing.ts";
+import type { Command, OpenMap, Shell } from "../controls/index.ts";
+import { followPlaces, showPage } from "../controls/testing.ts";
 import { plainOf } from "./files.ts";
 import { sounds } from "./index.ts";
 
@@ -177,7 +177,6 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
 
   const said: string[] = [];
   const shownTriggers: number[] = [];
-  const visited: Place[] = [];
   const chosen: string[] = [];
   const brought: (readonly string[])[] = [];
   const replaced: string[] = [];
@@ -200,10 +199,8 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
     say: (text) => said.push(text),
     keyOf: (command) => ({ undo: "Ctrl Z" })[command] ?? "",
     hasKey: () => false,
-    visit: (place) => visited.push(place),
     show: () => {},
     showSettings: () => {},
-    shows: () => true,
     unfold: () => {},
     showObject: null,
     showSound: null,
@@ -234,6 +231,7 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
     },
   };
   const subject = sounds(shell);
+  const visited = followPlaces(() => subject.page.place?.() ?? null);
   showPage(subject.page);
   return {
     core,

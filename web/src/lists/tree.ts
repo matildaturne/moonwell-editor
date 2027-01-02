@@ -30,7 +30,7 @@ export function standardKey(kind: Kind): string {
 }
 
 /** The folders an object is in under its heading: a custom object's path starts with the folder of the custom ones. */
-function foldersOf(entry: TreeEntry): string[] {
+export function foldersOf(entry: TreeEntry): string[] {
   return isCustom(entry) ? entry.path.slice(1) : entry.path;
 }
 
@@ -50,13 +50,14 @@ export function groupKeys(kind: Kind, entry: TreeEntry): string[] {
 
 /**
  * The tree's rows. `filter` keeps the objects whose id holds it, or whose name with its suffix does, ignoring case, and opens
- * every group while it is set; otherwise `isOpen` says which groups are open.
+ * every group while it is set; otherwise `isOpen` says which groups are open. `countOf` says what an object counts for in its groups.
  */
 export function treeLines(
   entries: TreeEntry[],
   kind: Kind,
   filter: string,
   isOpen: (key: string) => boolean,
+  countOf: (entry: TreeEntry) => number = () => 1,
 ): Line[] {
   const wanted = filter.trim().toLowerCase();
   const shown = wanted ? entries.filter((entry) => matches(entry, wanted)) : entries;
@@ -77,23 +78,29 @@ export function treeLines(
   // 2026-10-27).
   const standard = shown.filter((entry) => !isCustom(entry));
   const custom = shown.filter(isCustom);
-  if (standard.length > 0) addGroup(grouped(standard, kind, t("tree.standard")), -1);
-  if (custom.length > 0) addGroup(grouped(custom, kind, t("tree.custom")), -1);
+  if (standard.length > 0) addGroup(grouped(standard, kind, t("tree.standard"), countOf), -1);
+  if (custom.length > 0) addGroup(grouped(custom, kind, t("tree.custom"), countOf), -1);
   return lines;
 }
 
 /** Objects of one heading in their folders. */
-function grouped(entries: TreeEntry[], kind: Kind, heading: string): Group {
+function grouped(
+  entries: TreeEntry[],
+  kind: Kind,
+  heading: string,
+  countOf: (entry: TreeEntry) => number,
+): Group {
   const root = groupOf(heading, "");
   for (const entry of entries) {
     const [headingKey = "", ...keys] = groupKeys(kind, entry);
+    const count = countOf(entry);
     root.key = headingKey;
-    root.count++;
+    root.count += count;
     let group = root;
     for (const [depth, name] of foldersOf(entry).entries()) {
       const child = group.groups.get(name) ?? groupOf(name, keys[depth] ?? "");
       group.groups.set(name, child);
-      child.count++;
+      child.count += count;
       group = child;
     }
     group.entries.push(entry);

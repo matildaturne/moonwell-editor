@@ -38,6 +38,8 @@ export class FilesTable {
   readonly #shell: Shell;
   /** The folder that the user went to, which an undo can have taken away. */
   #place = $state("");
+  /** The folders that got another path, in order, and the number of the map that they are in. */
+  #moved = $state.raw<readonly { map: number; before: string; now: string }[]>([]);
   readonly #list: FromMap<Record<string, never>, ImportsView>;
   #closed = $state.raw<ReadonlySet<string>>(new Set());
   // The paths chosen, and the number of the map they are in: another map starts with none. While files are moved, they are the old
@@ -66,11 +68,8 @@ export class FilesTable {
   );
   /** The folder whose files show, with all in it; "" for every file. It is the next one around the user's while that is gone. */
   readonly folder: string = $derived.by(() => {
-    const { files } = this;
-    let folder = this.#place;
-    while (files && folder && !files.some(({ name }) => isIn(name, folder))) {
-      folder = folderOf(folder);
-    }
+    let folder = this.#pathNow(this.#place);
+    while (!this.#has(folder)) folder = folderOf(folder);
     return folder;
   });
   readonly folders: FolderLine[] = $derived.by(() =>
@@ -98,6 +97,26 @@ export class FilesTable {
 
   get #map(): number {
     return this.#shell.map?.id ?? 0;
+  }
+
+  /** Whether the map has a folder, as far as the page knows. */
+  #has(folder: string): boolean {
+    return folder === "" || !this.files || this.files.some(({ name }) => isIn(name, folder));
+  }
+
+  /**
+   * The path that a folder has by now: the one it had then while the map has a folder there, and else the one that it or one around it
+   * was given since, or had before that once an undo gave it that back.
+   */
+  #pathNow(folder: string): string {
+    const given = this.#moved.filter(({ map }) => map === this.#map);
+    const back = given.toReversed().map(({ before, now }) => ({ before: now, now: before }));
+    let path = folder;
+    for (const { before, now } of [...given, ...back]) {
+      if (this.#has(path)) return path;
+      if (isIn(`${path}\\`, before)) path = now + path.slice(before.length);
+    }
+    return this.#has(path) ? path : folder;
   }
 
   /** Waits until the page has the files as the map has them now. */
@@ -150,34 +169,47 @@ export class FilesTable {
     this.#closed = closed;
   }
 
-  /** Shows the files of a folder, to which back goes from the next one. */
-  readonly openFolder = (folder: string): void => {
-    this.#shell.visit(this.#placeOf(folder));
-    this.#show(folder);
+  /** Opens or closes all folders. */
+  readonly foldAll = (open: boolean): void => {
+    const all = foldersOf(this.files ?? [], () => false).filter((folder) => folder.open !== null);
+    this.#closed = new Set(open ? [] : all.map(({ key }) => key));
   };
 
-  /** The folder that shows, as a place to go back to. */
-  readonly placeNow = (): Place => this.#placeOf(this.#place);
-
-  #placeOf(folder: string): Place {
-    return {
-      key: folder.toLowerCase(),
-      name: () => folder || t("imports.all"),
-      note: "",
-      there: () =>
-        folder === "" || this.files === null || this.files.some(({ name }) => isIn(name, folder)),
-      show: () => this.#show(folder),
-    };
-  }
-
-  #show(folder: string): void {
+  /** Shows the files of a folder. */
+  readonly openFolder = (folder: string): void => {
     this.chooseNone();
     this.#place = folder;
-  }
+  };
 
-  /** Goes on showing the folder that the user went to, where it or one around it has another path now. */
-  followFolder(before: string, now: string): void {
-    if (isIn(`${this.#place}\\`, before)) this.#place = now + this.#place.slice(before.length);
+  /** The folder that shows, as a place to go back to, also once it has another path. */
+  readonly placeNow = (): Place => {
+    const { folder } = this;
+    const path = () => this.#pathNow(folder);
+    return {
+      get key() {
+        return path().toLowerCase();
+      },
+      name: () => path() || t("imports.all"),
+      note: "",
+      there: () => this.#has(path()),
+      show: () => this.openFolder(path()),
+    };
+  };
+
+  /**
+   * Has the page go on with a folder that gets another path, or that one around it gets.
+   * @param moving Ends once the map has it, with whether it does.
+   */
+  async followFolder(before: string, now: string, moving: Promise<boolean>): Promise<void> {
+    const moved = { map: this.#map, before, now };
+    this.#moved = [...this.#moved, moved];
+    if (!(await moving)) {
+      this.#moved = this.#moved.filter((each) => each !== moved);
+      return;
+    }
+    await this.caughtUp();
+    // Another folder can get the old path from now on.
+    if (moved.map === this.#map) this.#place = this.#pathNow(this.#place);
   }
 
   /** Shows files where they are if the folder open does not have them, and what is typed anywhere stays as it is. */
@@ -185,8 +217,6 @@ export class FilesTable {
     if (!files.every(({ name }) => isIn(name, this.folder))) {
       const [first = ""] = files.map(({ name }) => folderOf(name));
       const folder = files.every(({ name }) => isIn(name, first)) ? first : "";
-      // A place of another page's would not lead here.
-      if (this.#shell.shows("showFiles")) this.#shell.visit(this.#placeOf(folder));
       this.#place = folder;
     }
     if (files.some((file) => !this.rows.includes(file))) this.clearFilters();

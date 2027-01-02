@@ -8,7 +8,7 @@ import {
 } from "../bridge/index.ts";
 import { type Place, type Shell, sayWhy, t } from "../controls/index.ts";
 import type { Script, ToCome } from "./monaco/codeEditor.ts";
-import { type Opened, stillThere, withClosed, withOpened, withRoot } from "./opened.ts";
+import { isScript, type Opened, stillThere, withClosed, withOpened, withRoot } from "./opened.ts";
 import { SentTexts } from "./sentTexts.svelte.ts";
 import type { SharedCode } from "./sharedCode.ts";
 
@@ -138,31 +138,21 @@ export class ScriptEditor {
 
   /** Opens a script, or goes to it when it is open, on this editor's page. */
   readonly open = (id: number): void => {
-    this.#opened = { ...withOpened(this.#open, id), map: this.#map };
+    this.show(id);
     this.#shell.show(pageId);
-    this.#visit();
   };
 
-  /** Shows a script that is open. */
+  /** The same without going to the page. */
   readonly show = (id: number): void => {
-    this.#opened = { ...this.#opened, shown: id };
-    this.#visit();
+    this.#opened = { ...withOpened(this.#open, id), map: this.#map };
   };
 
   readonly close = (id: number): void => {
-    const { shown } = this.#open;
     this.code.ifStarted((code) => code.close("triggers", id));
     this.#opened = { ...this.#opened, ...withClosed(this.#open, id) };
-    // The one beside it shows then.
-    if (shown === id) this.#visit();
   };
 
-  #visit(): void {
-    const place = this.placeNow();
-    if (place) this.#shell.visit(place);
-  }
-
-  /** The script that shows, as a place to go back to for as long as it is open; null until it is there. */
+  /** The script that shows, as a place to go back to, which opens one that was closed; null until it is there. */
   readonly placeNow = (): Place | null => {
     const { shown } = this;
     if (!shown) return null;
@@ -171,7 +161,7 @@ export class ScriptEditor {
       key: `scripts:${id}`,
       name: () => nameOf(this.items.get(id) ?? shown),
       note: "",
-      there: () => this.#open.ids.includes(id),
+      there: () => !this.tree || isScript(this.items.get(id) ?? { kind: "trigger" }),
       show: () => this.show(id),
     };
   };

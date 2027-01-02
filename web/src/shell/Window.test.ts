@@ -24,6 +24,7 @@ import type { EditorShell } from "./shell.svelte.ts";
 import {
   about,
   aSubject,
+  aSubjectOfPlaces,
   askedOf,
   changed,
   command,
@@ -1474,12 +1475,11 @@ describe("the top bar", () => {
 
   describe("walks through the places visited", () => {
     async function visited(...keys: string[]) {
-      const window = await showWindow();
-      await window.shell.session.open("A");
-      for (const key of keys)
-        window.shell.visit({ key, name: () => `Unit ${key}`, note: key, show: vi.fn() });
-      flushSync();
-      return () => [window.shell.history.behind.length, window.shell.history.ahead.length];
+      const terrain = aSubjectOfPlaces("showTerrain", "Terrain Editor");
+      const { shell } = await showWindow({}, undefined, [terrain.subject]);
+      await shell.session.open("A");
+      terrain.pick(...keys);
+      return () => [shell.history.behind.length, shell.history.ahead.length];
     }
 
     it("a step at a click, or with the mouse's own buttons", async () => {
@@ -1493,6 +1493,49 @@ describe("the top bar", () => {
       expect(steps()).toEqual([1, 1]);
       await fireEvent.mouseUp(document.body, { button: 4 });
       expect(steps()).toEqual([2, 0]);
+    });
+
+    it("with the keys that some keyboards have for it, also in a box", async () => {
+      const steps = await visited("a", "b");
+      const box = document.body.appendChild(document.createElement("input"));
+      box.focus();
+      await press("BrowserBack");
+      expect(steps()).toEqual([0, 1]);
+      await press("BrowserForward");
+      expect(steps()).toEqual([1, 0]);
+      box.remove();
+    });
+
+    it("with the page scrolled as it was there", async () => {
+      const terrain = aSubjectOfPlaces("showTerrain", "Terrain Editor");
+      const { shell } = await showWindow({}, undefined, [terrain.subject]);
+      await shell.session.open("A");
+      terrain.pick("a");
+      const list = document.body.appendChild(document.createElement("div"));
+      list.dataset.scrolls = "a";
+      list.scrollTop = 120;
+      await fireEvent.pointerDown(list);
+      terrain.pick("b");
+      list.scrollTop = 0;
+      await fireEvent.click(button("Back"));
+      await waitFor(() => expect(list.scrollTop).toBe(120));
+      list.remove();
+    });
+
+    it("but for what an arrow only passed", async () => {
+      const terrain = aSubjectOfPlaces("showTerrain", "Terrain Editor");
+      const { shell } = await showWindow({}, undefined, [terrain.subject]);
+      await shell.session.open("A");
+      terrain.pick("a");
+      for (const key of ["b", "c", "d"]) {
+        await press("ArrowDown");
+        terrain.pick(key);
+      }
+      const behind = () => shell.history.behind.map(({ visit }) => visit.place.key);
+      expect(behind()).toEqual(["a"]);
+      await fireEvent.pointerDown(document.body);
+      terrain.pick("e", "f");
+      expect(behind()).toEqual(["e", "d", "a"]);
     });
 
     it("not with the mouse's own buttons while a dialog is open", async () => {

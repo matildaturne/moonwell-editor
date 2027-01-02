@@ -66,9 +66,10 @@ async function openTheMap(conversation = editAUnit()): Promise<void> {
 /** Opens the tree's folders one by one, and picks the Footman. */
 async function pickTheFootman(): Promise<void> {
   const tree = screen.getByRole("tree");
-  await fireEvent.click(await within(tree).findByRole("button", { name: /^Human/ }));
-  await fireEvent.click(within(tree).getByRole("button", { name: /^Melee/ }));
-  await fireEvent.click(within(tree).getAllByRole("button", { name: /^Units/ })[0] as Element);
+  await fireEvent.click(await within(tree).findByRole("treeitem", { name: /^Units/ }));
+  await fireEvent.click(within(tree).getByRole("treeitem", { name: /^Human/ }));
+  await fireEvent.click(within(tree).getByRole("treeitem", { name: /^Melee/ }));
+  await fireEvent.click(within(tree).getAllByRole("treeitem", { name: /^Units/ })[1] as Element);
   await fireEvent.click(within(tree).getByRole("treeitem", { name: /hfoo$/ }));
   await screen.findByRole("heading", { level: 1, name: /hfoo/ });
 }

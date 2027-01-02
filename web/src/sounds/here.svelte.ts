@@ -1,13 +1,22 @@
 import type { SoundView, TriggerUses } from "../bridge/index.ts";
+import { t } from "../controls/index.ts";
 
 /** Which files the stage shows. */
-export type Source = "sounds" | "music" | "imported";
+export const sources = ["sounds", "music", "imported"] as const;
+export type Source = (typeof sources)[number];
+export const sourceNames: Record<Source, string> = {
+  sounds: t("sounds.sounds"),
+  music: t("sounds.music"),
+  imported: t("sounds.imported"),
+};
 
 /** What is asked before sounds are deleted that triggers use. */
 export type Deleting = { sounds: SoundView[]; uses: TriggerUses };
 
 /** What the page keeps of one map while it is open. */
 export class Here {
+  /** Where the user went last: to one of the map's sounds, by its number, or to the files of the stage. */
+  at = $state.raw<number | Source>("sounds");
   /** The map's sounds chosen, by their numbers. Either these or files are: there is one selection. */
   numbers = $state.raw<number[]>([]);
   /** The files chosen on the stage, by their paths. */
@@ -38,6 +47,7 @@ export class Here {
   forgetNumbers(): void {
     this.numbers = [];
     if (typeof this.last === "number") this.last = null;
+    if (typeof this.at === "number") this.at = this.source;
     this.renaming = null;
     this.renamed = null;
     this.deleting = null;

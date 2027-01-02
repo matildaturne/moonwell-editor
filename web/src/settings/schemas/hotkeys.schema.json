@@ -1073,6 +1073,38 @@
       "default": ["Ctrl+F"],
       "description": "Filter Contents (Terrain, Triggers, Sounds)"
     },
+    "filterObjects": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Filter the objects"
+    },
+    "contentsInFolders": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show what stands on the map in the folders of the Object Editor, or not"
+    },
+    "collapseContents": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Collapse all of Contents (Terrain, Objects, Files)"
+    },
+    "expandContents": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Expand all of Contents (Terrain, Objects, Files)"
+    },
     "duplicateLine": {
       "type": "array",
       "items": {
@@ -1190,7 +1222,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Alt+ArrowLeft"],
+      "default": ["Alt+ArrowLeft", "BrowserBack"],
       "description": "Back"
     },
     "forward": {
@@ -1198,7 +1230,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Alt+ArrowRight"],
+      "default": ["Alt+ArrowRight", "BrowserForward"],
       "description": "Forward"
     },
     "settings": {
@@ -1439,7 +1471,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Show units"
+      "description": "Show only units in the object editor, or all kinds again"
     },
     "kindItem": {
       "type": "array",
@@ -1447,7 +1479,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Show items"
+      "description": "Show only items in the object editor, or all kinds again"
     },
     "kindDestructable": {
       "type": "array",
@@ -1455,7 +1487,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Show destructibles"
+      "description": "Show only destructibles in the object editor, or all kinds again"
     },
     "kindDoodad": {
       "type": "array",
@@ -1463,7 +1495,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Show doodads"
+      "description": "Show only doodads in the object editor, or all kinds again"
     },
     "kindAbility": {
       "type": "array",
@@ -1471,7 +1503,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Show abilities"
+      "description": "Show only abilities in the object editor, or all kinds again"
     },
     "kindBuff": {
       "type": "array",
@@ -1479,7 +1511,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Show buffs/effects"
+      "description": "Show only buffs/effects in the object editor, or all kinds again"
     },
     "kindUpgrade": {
       "type": "array",
@@ -1487,7 +1519,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Show upgrades"
+      "description": "Show only upgrades in the object editor, or all kinds again"
     },
     "changedOnly": {
       "type": "array",

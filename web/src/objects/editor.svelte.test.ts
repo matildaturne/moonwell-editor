@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { tick } from "svelte";
+import { flushSync, tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   connect,
@@ -12,6 +12,7 @@ import {
 } from "../bridge/index.ts";
 import { answered, FakeCore, idOf, mapAt, refused } from "../bridge/testing.ts";
 import type { MenuItem, OpenMap, Place, Shell } from "../controls/index.ts";
+import { followPlaces } from "../controls/testing.ts";
 import { fieldOf, unitOf } from "../fields/testing.ts";
 import { ObjectLists } from "../lists/index.ts";
 import { entryOf } from "../lists/testing.ts";
@@ -159,7 +160,6 @@ beforeEach(() => {
   core = new Objects();
   connect(core.core);
   map = openMap("A");
-  visited = [];
   said = [];
   shell = {
     get map() {
@@ -174,10 +174,8 @@ beforeEach(() => {
     say: (text) => said.push(text),
     keyOf: (command) => ({ paste: "Ctrl V", undo: "Ctrl Z" })[command] ?? "",
     hasKey: () => false,
-    visit: (place) => visited.push(place),
     show: () => {},
     showSettings: () => {},
-    shows: () => true,
     unfold: () => {},
     showObject: null,
     showSound: null,
@@ -187,6 +185,7 @@ beforeEach(() => {
   };
   lists = new ObjectLists(shell);
   editor = new ObjectEditor(shell, lists);
+  visited = followPlaces(editor.placeNow);
 });
 afterEach(cleanup);
 
@@ -212,30 +211,34 @@ describe("the object editor", () => {
     editor.open("unit", "hfoo");
     await shows("Footman hfoo");
     map = openMap("A", 9);
-    expect(editor.id).toBe("hfoo");
+    expect(editor.at?.id).toBe("hfoo");
     map = openMap("B");
-    expect([editor.id, editor.object]).toEqual([null, null]);
+    expect([editor.at, editor.object]).toEqual([null, null]);
   });
 
-  it("shows the object last picked of a kind when the user comes back to the kind", async () => {
+  it("leaves the object picked as it is while the tree has other kinds only", async () => {
     editor.open("unit", "hfoo");
-    editor.openKind("item");
-    expect(editor.id).toBeNull();
-    editor.open("item", "ratc");
-    editor.openKind("unit");
-    expect([editor.kind, editor.id]).toEqual(["unit", "hfoo"]);
-    expect(visited.map(({ key }) => key)).toEqual(["unit:hfoo", "item", "item:ratc", "unit:hfoo"]);
+    await shows("Footman hfoo");
+    editor.showOnly("item");
+    expect([editor.kinds, editor.at]).toEqual([["item"], { kind: "unit", id: "hfoo" }]);
+    expect([editor.object?.id, visited.length]).toEqual(["hfoo", 1]);
+    editor.showOnly("item");
+    expect(editor.kinds).toEqual(objectRules.kinds);
   });
 
-  it("has a kind without an object picked as a place too, from which back goes to the object left", async () => {
+  it("has the tree go to the kind of an object that is opened, when that is not in it", () => {
+    editor.showOnly("item");
     editor.open("unit", "hfoo");
-    editor.openKind("item");
-    expect(visited.map((place) => place.name())).toEqual(["hfoo", "Items"]);
-    visited[0]?.show();
-    expect([editor.kind, editor.id]).toEqual(["unit", "hfoo"]);
+    expect(editor.kinds).toEqual(["unit"]);
+    editor.filters.toggle("kind", "item");
     editor.open("item", "ratc");
-    visited[1]?.show();
-    expect([editor.kind, editor.id]).toEqual(["item", null]);
+    expect(editor.kinds).toEqual(["unit", "item"]);
+  });
+
+  it("has no place of its own while nothing is picked", () => {
+    expect(editor.placeNow()).toBeNull();
+    editor.open("unit", "hfoo");
+    expect(editor.placeNow()?.key).toBe("unit hfoo");
   });
 
   it("has the new value once an edit is done, or says why it was refused", async () => {
@@ -255,12 +258,15 @@ describe("an object that an undo takes away", () => {
     core.changed();
   };
 
-  it("gives its place to its base, which back does not go away from", async () => {
+  it("leaves the user at its base, which is a place as any other", async () => {
     editor.open("unit", "h001");
     await shows("Captain h001");
     undo("h001");
     await vi.waitFor(() => expect([editor.object?.id, editor.problem]).toEqual(["hfoo", ""]));
-    expect(visited).toHaveLength(1);
+    expect(visited.map(({ key, there }) => [key, there?.()])).toEqual([
+      ["unit h001", false],
+      ["unit hfoo", true],
+    ]);
   });
 
   it("leaves nothing picked when the game does not have its base", async () => {
@@ -268,7 +274,7 @@ describe("an object that an undo takes away", () => {
     editor.open("unit", "h009");
     await shows("Lost h009");
     undo("h009");
-    await vi.waitFor(() => expect([editor.id, editor.problem]).toEqual([null, ""]));
+    await vi.waitFor(() => expect([editor.at, editor.problem]).toEqual([null, ""]));
   });
 
   it("is not there to paste any more, also when another one gets its id", async () => {
@@ -297,29 +303,65 @@ describe("what the user opened, closed and scrolled", () => {
     return page;
   }
 
-  it("stays in the inspector after a look at a kind with nothing picked", async () => {
+  it("stays in the inspector while nothing is picked", async () => {
     editor.open("unit", "hfoo");
     await shows("Footman hfoo");
     render(ObjectsInspector, { editor, shell });
     const uses = () => screen.getByRole("button", { name: /^Uses/ });
     await fireEvent.click(uses());
     expect(uses().ariaExpanded).toBe("true");
-    editor.openKind("item");
+    const { info } = map as OpenMap;
+    map = openMap("B");
     await tick();
     expect(screen.queryByRole("button", { name: /^Uses/ })).toBeNull();
-    editor.openKind("unit");
+    map = openMap("A", 1, info);
     await tick();
     expect(uses().ariaExpanded).toBe("true");
   });
 
   it("stays in the tree after a look at another page", async () => {
-    const standard = () => screen.findByRole("button", { name: /^Standard/ });
+    const line = (name: RegExp) => screen.findByRole("treeitem", { name });
     const page = render(ObjectsContents, { editor });
-    await fireEvent.click(await standard());
-    expect((await standard()).ariaExpanded).toBe("false");
+    await fireEvent.click(await line(/^Units/));
+    await fireEvent.click(await line(/^Standard/));
+    expect((await line(/^Standard/)).ariaExpanded).toBe("false");
     page.unmount();
     render(ObjectsContents, { editor });
-    expect((await standard()).ariaExpanded).toBe("false");
+    expect((await line(/^Units/)).ariaExpanded).toBe("true");
+    expect((await line(/^Standard/)).ariaExpanded).toBe("false");
+  });
+
+  it("has all its folders opened and closed at once, and Standard and Custom open", async () => {
+    const all: Partial<Record<Kind, TreeEntry[]>> = {
+      unit: [
+        entryOf("hfoo", "Footman", { path: ["Human", "Melee"] }),
+        entryOf("h000", "Own", { baseId: "hfoo", path: ["Custom", "Human"] }),
+      ],
+      item: [entryOf("ratc", "Claws", { path: ["Permanent"] })],
+    };
+    vi.spyOn(lists, "shown").mockImplementation((kind) => all[kind] ?? []);
+    render(ObjectsContents, { editor });
+    const names = () =>
+      screen
+        .getAllByRole("treeitem")
+        .map((row) => row.querySelector("span.truncate")?.textContent?.trim());
+    const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+    const units = ["Standard", "Human", "Melee", "Footman", "Custom", "Human", "Own"];
+    expect(names()).toEqual(["Units", "Items"]);
+    expect(button("Collapse all").disabled).toBe(true);
+    await fireEvent.click(button("Expand all"));
+    expect(names()).toEqual(["Units", ...units, "Items", "Standard", "Permanent", "Claws"]);
+    expect(button("Expand all").disabled).toBe(true);
+    await fireEvent.click(button("Collapse all"));
+    expect(names()).toEqual(["Units", "Items"]);
+
+    // One kind alone has no line of its own, and only what shows is opened.
+    await fireEvent.click(button("Units"));
+    expect(names()).toEqual(["Standard", "Human", "Custom", "Human"]);
+    await fireEvent.click(button("Expand all"));
+    expect(names()).toEqual(units);
+    await fireEvent.click(button("Units"));
+    expect(names()).toEqual(["Units", ...units, "Items"]);
   });
 
   it("stays among the fields after a look at another page, but not for another object", async () => {
@@ -333,31 +375,20 @@ describe("what the user opened, closed and scrolled", () => {
     render(ObjectsStage, { editor });
     expect(editor.panel.list?.scrollTop).toBe(0);
   });
-
-  it("stays for the way back from an object that was opened on another page", async () => {
-    const page = await scrolledDown();
-    page.unmount();
-    visited[0]?.leave?.();
-    editor.open("unit", "hkni");
-    await shows("Knight hkni");
-    render(ObjectsStage, { editor });
-    await visited[0]?.show();
-    expect([editor.object?.id, editor.panel.list?.scrollTop]).toEqual(["hfoo", 120]);
-  });
 });
 
 describe("an object as a place to go back to", () => {
-  const list = document.createElement("div");
-
   it("is called what the tree calls it, and by its id until that is there", async () => {
     editor.open("unit", "hfoo");
+    flushSync();
     const [place] = visited;
-    expect([place?.key, place?.name(), place?.note]).toEqual(["unit:hfoo", "hfoo", "hfoo"]);
+    expect([place?.key, place?.name(), place?.note]).toEqual(["unit hfoo", "hfoo", "hfoo"]);
     await vi.waitFor(() => expect(place?.name()).toBe("Footman"));
   });
 
   it("is there for as long as the map has it, also once an undo brings it back", async () => {
     editor.open("unit", "h001");
+    flushSync();
     const [place] = visited;
     // The list is yet to come.
     expect(place?.there?.()).toBe(true);
@@ -371,38 +402,14 @@ describe("an object as a place to go back to", () => {
     await vi.waitFor(() => expect(place?.there?.()).toBe(true));
   });
 
-  it("shows again scrolled as it was left, whatever its kind, without being visited anew", async () => {
-    editor.panel.list = list;
+  it("shows again, whatever its kind", async () => {
     editor.open("unit", "hfoo");
-    await shows("Footman hfoo");
+    flushSync();
     const [place] = visited;
-    list.scrollTop = 120;
-    place?.leave?.();
     editor.open("item", "ratc");
-    await shows("Claws ratc");
-    list.scrollTop = 0;
-
-    await place?.show();
-
-    expect([editor.kind, editor.id, list.scrollTop, visited.length]).toEqual([
-      "unit",
-      "hfoo",
-      120,
-      2,
-    ]);
-  });
-
-  it("leaves the scroll alone when the user has gone on already", async () => {
-    editor.panel.list = list;
-    editor.open("unit", "hfoo");
-    list.scrollTop = 120;
-    visited[0]?.leave?.();
-    editor.open("unit", "hkni");
-    list.scrollTop = 40;
-    const back = visited[0]?.show();
-    editor.open("unit", "hkni");
-    await back;
-    expect(list.scrollTop).toBe(40);
+    editor.showOnly("item");
+    place?.show();
+    expect([editor.at, editor.kinds]).toEqual([{ kind: "unit", id: "hfoo" }, ["unit"]]);
   });
 });
 
@@ -424,7 +431,7 @@ describe("another object with the id of one that is gone", () => {
     await shows("Footman hfoo");
     await make("h001");
     await settled();
-    expect([editor.id, editor.object?.baseId]).toEqual(["h001", "hkni"]);
+    expect([editor.at?.id, editor.object?.baseId]).toEqual(["h001", "hkni"]);
   });
 
   it("is shown also when an undo took the first one", async () => {
@@ -575,7 +582,7 @@ describe("the map's own object", () => {
     const deleting = editor.actions.delete({ kind: "unit", id: "h001", name: "Captain" });
     editor.open("unit", "hkni");
     await deleting;
-    expect(editor.id).toBe("hkni");
+    expect(editor.at?.id).toBe("hkni");
   });
 
   it("is no longer what a paste copies once it is deleted, though another one gets its id", async () => {
@@ -593,7 +600,7 @@ describe("the map's own object", () => {
     editor.open("unit", "h009");
     await shows("Lost h009");
     await editor.actions.delete({ kind: "unit", id: "h009", name: "Lost" });
-    await vi.waitFor(() => expect([editor.id, editor.problem]).toEqual([null, ""]));
+    await vi.waitFor(() => expect([editor.at, editor.problem]).toEqual([null, ""]));
   });
 
   it("is not asked about in another map, where the id is another object's", async () => {
@@ -769,6 +776,6 @@ describe("an object's menu", () => {
 
   it("starts a rename in the tree", async () => {
     await (await item("h001", "Rename"))?.run();
-    expect(editor.actions.renaming).toBe("h001");
+    expect(editor.actions.renaming).toEqual({ kind: "unit", id: "h001" });
   });
 });

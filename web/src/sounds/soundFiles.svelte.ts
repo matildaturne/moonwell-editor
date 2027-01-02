@@ -103,6 +103,7 @@ export class SoundFiles {
   /** Shows other files on the stage. */
   readonly showSource = (source: Source): void => {
     const { here } = this.#editor;
+    if (here.source !== source) here.at = source;
     here.source = source;
     here.paths = [];
   };
@@ -145,7 +146,7 @@ export class SoundFiles {
     // Another map may have been opened meanwhile.
     if (first === undefined || here !== this.#editor.here || since !== here.moment || isTyping())
       return;
-    here.source = "imported";
+    this.showSource("imported");
     here.fileFilter = "";
     here.numbers = [];
     here.paths = added;

@@ -16,7 +16,10 @@ const { readOnly, scripts, variable } = $derived(editor);
 const { id, kind, trigger } = $derived(card);
 </script>
 
-<div class="flex h-full flex-col overflow-auto bg-panel px-4 pt-3 pb-4 text-soft">
+<div
+  class="flex h-full flex-col overflow-auto bg-panel px-4 pt-3 pb-4 text-soft"
+  data-scrolls="item {item.id}"
+>
   <ItemHeader {editor} {item} {trigger} />
   {#if kind === "variable"}
     {#if variable.now?.id === id}

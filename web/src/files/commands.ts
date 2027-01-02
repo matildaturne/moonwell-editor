@@ -90,5 +90,19 @@ export function commandsOf(editor: FilesEditor): Command[] {
       keys: [],
       run: editor.table.clearFilters,
     },
+    {
+      id: "collapseContents",
+      menu: "view.4",
+      name: t("command.collapseContents"),
+      keys: [],
+      run: () => editor.table.foldAll(false),
+    },
+    {
+      id: "expandContents",
+      menu: "view.4",
+      name: t("command.expandContents"),
+      keys: [],
+      run: () => editor.table.foldAll(true),
+    },
   ];
 }

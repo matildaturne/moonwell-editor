@@ -28,13 +28,11 @@ const none: ReadonlySet<number> = new Set();
 const { drawn, offers, view } = untrack(() => editor);
 untrack(() => editor).followMap();
 
-const goBack = view.remember();
-const { returns } = untrack(() => editor);
+const giveBack = untrack(() => editor).mapPlaces.lend();
 onDestroy(() => {
   cancelAnimationFrame(frame);
   beside.over(null);
-  // The user may have gone back to a place of the map's own page, where the view is that place's already.
-  if (editor.returns === returns) goBack();
+  giveBack();
 });
 
 let found = $state.raw<Found | null>(null);

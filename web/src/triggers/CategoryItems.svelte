@@ -11,7 +11,7 @@ let { editor, item }: { editor: TriggerEditor; item: TreeItem } = $props();
 const inside = $derived(editor.tree?.items.filter(({ parent }) => parent === item.id) ?? []);
 </script>
 
-<div class="h-full overflow-auto bg-panel px-4 pt-3 pb-4 text-soft">
+<div class="h-full overflow-auto bg-panel px-4 pt-3 pb-4 text-soft" data-scrolls="item {item.id}">
   <ItemHeader {editor} {item} />
   {#each inside as { id, kind, name, enabled } (id)}
     {@const Icon = itemIcons[kind]}

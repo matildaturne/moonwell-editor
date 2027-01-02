@@ -14,18 +14,18 @@ let core: FakeCore;
 let session: Session;
 let answers: Answers;
 let said: (Notice & { text: string })[];
-/** Whether each map that was opened was another one to the user. */
-let opened: boolean[];
+/** How often another map was opened, or the open one saved as another. */
+let opened: number;
 let beforeSave: ReturnType<typeof vi.fn<() => Promise<void>>>;
 
 beforeEach(() => {
   ({ core, answers } = aCore());
   useFolder();
   said = [];
-  opened = [];
+  opened = 0;
   beforeSave = vi.fn(async () => {});
   session = new Session((text, options) => said.push({ text, ...options }), {
-    opened: (another) => opened.push(another),
+    opened: () => void opened++,
     beforeSave,
   });
 });
@@ -222,7 +222,7 @@ describe("opening a map", () => {
     await session.open("A");
     answers["map.open"] = () => refused("mapFile", "No.");
     await session.open("X");
-    expect(opened).toEqual([true]);
+    expect(opened).toBe(1);
   });
 
   it("asks the core's window for it, and opens nothing when the user picks none", async () => {
@@ -393,14 +393,14 @@ describe("another game's data", () => {
 
   it("comes with the map as the core has read it again", async () => {
     await session.open("A");
-    const [before, opens] = [readings(), opened.length];
+    const [before, opens] = [readings(), opened];
     const map = mapAt("A", { expansion: true });
 
     core.tell(told({ map, state: stateOf(9) }), changed(stateOf(9)));
 
     expect(session.map).toEqual({ id: 1, info: map, state: stateOf(9) });
     expect(readings()).not.toBe(before);
-    expect(opened.length).toBe(opens);
+    expect(opened).toBe(opens);
     expect(said.at(-1)?.text).toBe("Read the map again with the data of the other Warcraft III");
     expect(session.question).toBeNull();
   });
@@ -756,7 +756,7 @@ describe("saving the map as another one", () => {
     expect(session.map).toEqual({ id: 1, info: mapAt("B"), state: stateOf(9) });
     expect(session.warnings).toEqual(["The script is behind."]);
     expect(said).toEqual([{ text: "Saved as B" }]);
-    expect(opened).toEqual([true, false]);
+    expect(opened).toBe(2);
     expect([session.saving, session.opening]).toEqual([false, false]);
   });
 
@@ -773,7 +773,7 @@ describe("saving the map as another one", () => {
     await session.saveAs();
     expect(session.question).toEqual({ about: "changedOnDisk", text: "It changed." });
     expect(session.map).toEqual(before);
-    expect(opened).toEqual([true]);
+    expect(opened).toBe(1);
   });
 
   it("asks for the place where the core has no window", async () => {
