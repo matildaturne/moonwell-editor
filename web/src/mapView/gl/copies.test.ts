@@ -168,4 +168,14 @@ describe("CopySheet", () => {
     }
     expect(deleted).toEqual([]);
   });
+
+  it("recreates its texture when reserve grows it before any new copy is written", () => {
+    const { sheet, deleted } = sheetOf(line(...upTo(256)));
+    const { texture } = sheet;
+    sheet.reserve([256, 1]);
+    sheet.send();
+    expect(deleted).toEqual([texture]);
+    expect(sheet.texture).not.toBeNull();
+    expect(copyAt(sheet, 255)[3]).toBe(256);
+  });
 });
