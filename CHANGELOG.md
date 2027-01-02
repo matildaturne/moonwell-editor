@@ -30,11 +30,14 @@ What changed in each version of the Moonwell Editor. The newest is first, and wh
 - The settings of maps from the beta of Reign of Chaos can be changed. Each change failed.
 - A campaign's version counts up with each save that changes something, as in World Editor.
 - A save of a campaign that was cut off is told also when you open only one of its maps.
+- A file with the name of one of a campaign's own, such as `war3campaignMisc.txt`, is no longer imported into a campaign, and the editor says why.
+  The campaign could not be saved after that.
 - A very large map in a campaign takes about a third of the memory to save, and less than that to add. Where the computer has too little, the
   editor says so.
 
 #### The editor
 
+- The models on the map no longer disappear after something is added whose model is missing or still loads.
 - A graphics card that is too weak for a map even in Classic no longer has it load again and again. After the third time the editor says so, and
   lets you try again.
 - When WebView2 is missing or too old, the editor says so and where to get it, in place of an error that says nothing.
