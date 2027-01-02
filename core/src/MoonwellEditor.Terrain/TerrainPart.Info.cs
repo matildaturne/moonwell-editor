@@ -90,7 +90,11 @@ public sealed partial class TerrainPart
     private static MapInfo WithTerrainOf(MapInfo info, MapInfo other)
     {
         var mixed = CopyOf(info);
-        (mixed.CameraBounds, mixed.CameraBoundsComplements) = (other.CameraBounds, other.CameraBoundsComplements);
+        mixed.CameraBounds = other.CameraBounds;
+        if (other.CameraBoundsComplements != null)
+        {
+            mixed.CameraBoundsComplements = other.CameraBoundsComplements;
+        }
         (mixed.PlayableMapAreaWidth, mixed.PlayableMapAreaHeight) = (other.PlayableMapAreaWidth, other.PlayableMapAreaHeight);
         mixed.Tileset = other.Tileset;
         mixed.MapFlags = (mixed.MapFlags & ~MapFlags.RequiresExpansion) | (other.MapFlags & MapFlags.RequiresExpansion);

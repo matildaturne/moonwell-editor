@@ -462,6 +462,26 @@ public sealed class InfoSheetTests : IDisposable
             (_map.Info.CameraBoundsComplements!.Left, _map.Info.CameraBoundsComplements.Right, _map.Info.CameraBoundsComplements.Bottom, _map.Info.CameraBoundsComplements.Top));
     }
 
+    [Fact]
+    public void Undoing_a_saved_raise_of_a_beta_info_still_reports_map_state()
+    {
+        _map.PutInfo(info =>
+        {
+            info.FormatVersion = MapInfoFormatVersion.v11;
+            info.CameraBoundsComplements = null;
+        });
+
+        _map.Set(SettingSheet.Water, "waterEdge", "40");
+        Assert.Contains("mapSettings", Changed());
+
+        _map.Map.Save();
+        Assert.Empty(Changed());
+
+        Assert.True(_map.Map.Undo());
+        Assert.Contains("mapSettings", Changed());
+        Assert.Equal(MapInfoFormatVersion.v11, _map.Info.FormatVersion);
+    }
+
     // Somebody wrote it behind World Editor's lines.
     [Theory]
     [InlineData(false)]
