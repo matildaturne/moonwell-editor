@@ -55,7 +55,7 @@ public sealed partial class CampaignStore(IMapStore archive) : IMapStore
 
     /// <summary>Whether a file of a campaign's archive is one of its maps, by its name.</summary>
     internal static bool IsMapName(string name) =>
-        !name.Contains('\\') && System.IO.Path.GetExtension(name).ToLowerInvariant() is ".w3x" or ".w3m";
+        !name.Contains('\\') && !name.Contains('/') && System.IO.Path.GetExtension(name).ToLowerInvariant() is ".w3x" or ".w3m";
 
     /// <summary>What a campaign's archive calls a file that a map has by a name; null for one that a campaign does not have.</summary>
     public static string? NameInside(string name) => Shared().IsMatch(name) ? OfCampaign + name[OfMap.Length..]

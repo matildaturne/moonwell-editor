@@ -232,6 +232,18 @@ public sealed class CampaignTests : IDisposable
         Assert.Equal(File.ReadAllBytes(one), MapArchive.Open(Saga).Read("Pass.w3x"));
     }
 
+    [Theory]
+    [InlineData(@"sub\Pass.w3x")]
+    [InlineData("sub/Pass.w3x")]
+    [InlineData("sub/Pass")]
+    public async Task A_map_cannot_be_renamed_into_a_subfolder(string name)
+    {
+        using var page = await Opened();
+        await page.Ask("campaign.addMaps", new { files = new[] { NewMap("One.w3x") } });
+
+        Assert.Equal("badPath", await page.Refused("campaign.renameMap", new { map = "One.w3x", name }));
+    }
+
     /// <summary>
     /// The map's file has only what is other in it, as in campaigns that World Editor has made (seen in one with 12 maps, 2026-12-31).
     /// </summary>
