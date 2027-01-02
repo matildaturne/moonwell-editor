@@ -161,7 +161,8 @@ export class CopySheet {
 
   /** Writes to the card what is new: whole rows of it. */
   send(): void {
-    if (this.#written.size === 0) return;
+    if (this.texture && this.#written.size === 0) return;
+    if (this.#texels.length === 0) return;
     const [across, texels] = [copiesAcross * copyTexels, this.#texels];
     if (!this.texture) {
       const rows = texels.length / rowFloats;
