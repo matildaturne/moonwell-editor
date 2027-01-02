@@ -66,6 +66,34 @@ public sealed class SmallCompositeMapTests : IDisposable
         Assert.Equal(HeightOf(3, 5), at(column, row).Height);
     }
 
+    [Fact]
+    public void Replacing_the_ground_repaths_a_cliff_changes_full_reach()
+    {
+        var path = Path.Combine(_folder, "Whole.w3x");
+        File.WriteAllBytes(path, BlankMap.Bytes(lua: false));
+        var map = new OpenMap(MapStore.Open(path), PartsOf);
+        var state = map.Part<TerrainPart>().State;
+        var ground = state.NeedGround();
+        using var bytes = new MemoryStream();
+        using (var writer = new BinaryWriter(bytes))
+        {
+            writer.Write(ground.Terrain);
+        }
+
+        var after = Read(bytes.ToArray());
+        after.TerrainTiles[(20 * ground.Columns) + 20].CliffLevel += 1;
+
+        TerrainEdit? used = null;
+        TerrainEdit.Make(state, edit =>
+        {
+            used = edit;
+            edit.SetGround(new Ground(after, ground.Cells, ground.Shadows));
+        });
+
+        Assert.Contains((18, 20), used!.Remade);
+        Assert.Contains((21, 20), used.Remade);
+    }
+
     // Each corner's own, in the steps and the range that a file has: from -16, by 1/512.
     private static float HeightOf(int column, int row) => (column / 8f) + (row / 512f);
 

@@ -399,7 +399,7 @@ internal sealed class TerrainEdit
     private HashSet<(int Column, int Row)> WalkedTiles()
     {
         var (tiles, bends) = (new HashSet<(int Column, int Row)>(), new HashSet<(int Column, int Row)>());
-        var cliffs = _step.ChangesCliffs;
+        var cliffs = _step.ChangesCliffs || _step.Ground != null;
         var columns = _state.Ground?.Columns ?? 1;
         foreach (var index in Walked())
         {
