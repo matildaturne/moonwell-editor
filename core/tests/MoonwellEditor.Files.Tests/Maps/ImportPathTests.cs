@@ -32,6 +32,10 @@ public sealed class ImportPathTests
     [InlineData("war3mapSkin.txt", true)]
     [InlineData("war3mapExtra.txt", true)]
     [InlineData("war3mappostprocessing.txt", true)]
+    [InlineData("war3campaign.w3f", true)]
+    [InlineData("war3campaignSkin.w3u", true)]
+    [InlineData("war3campaignMisc.txt", true)]
+    [InlineData("war3campaignSkin.txt", true)]
     [InlineData("war3mapPreview.tga", false)]
     [InlineData(@"war3mapImported\war3mapMisc.txt", false)]
     public void What_the_maps_editors_write_is_no_import(string path, bool isOwn)
